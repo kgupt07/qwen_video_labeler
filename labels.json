@@ -1,0 +1,22 @@
+[
+  {
+    "id": "A",
+    "name": "Break (B0)",
+    "description": "Any kind of break taken as part of a study method or for a personal need. Example: any kind of action unrelated to study."
+  },
+  {
+    "id": "B",
+    "name": "Digital Distraction (D0)",
+    "description": "Any kind of distraction caused with/by electronics. Example: any kind of distraction related to electronics."
+  },
+  {
+    "id": "C",
+    "name": "Non-Digital Distraction (D1)",
+    "description": "Any kind of distraction caused with/by a non-electronic object or the environment. Example: any kind of distraction unrelated to electronics."
+  },
+  {
+    "id": "D",
+    "name": "None (studying)",
+    "description": "The person is studying or working on their task as expected. No break and no distraction is happening."
+  }
+]

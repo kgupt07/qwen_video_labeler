@@ -1,0 +1,27 @@
+# job output and results
+logs/
+outputs*/
+*.out
+*.err
+
+# model weights and caches
+hf_cache/
+.cache/
+
+# environments
+envs/
+.venv/
+venv/
+qwen_ws/
+
+# python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# data
+*.mp4
+*.mov
+*.avi
+*.mkv
+videos/
