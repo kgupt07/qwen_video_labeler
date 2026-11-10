@@ -1,3 +1,7 @@
+# MediaPipe branch
+
+For the new pose + ST-GCN pipeline, start with [MEDIAPIPE.md](MEDIAPIPE.md). Qwen scripts below remain available for comparison.
+
 # qwen_video_labeler
  
 Label long videos (~2 hr) with Qwen2.5-VL-7B-Instruct by sliding a fixed-length window over the video and scoring each clip against a small label set. Output is a list of `(start, end, label)` segments in full-video time.

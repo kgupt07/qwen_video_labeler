@@ -25,3 +25,22 @@ __pycache__/
 *.avi
 *.mkv
 videos/
+
+# MediaPipe model assets, local data manifests, and experiments
+.venv-mediapipe/
+models/
+landmarks/
+runs/
+dataset.json
+*.npz
+*.pt
+*.task
+
+# Generated Scholar-specific paths
+scholar_paths.json
+dataset.scholar.json
+
+# Human annotations remain local
+annotations/
+*.eaf
+*.pfsx

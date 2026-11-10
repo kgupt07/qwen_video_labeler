@@ -1,0 +1,3 @@
+# Scholar NVIDIA GPUs including V100: install after requirements-mediapipe.txt
+--extra-index-url https://download.pytorch.org/whl/cu126
+torch==2.10.0+cu126

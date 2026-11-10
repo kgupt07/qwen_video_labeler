@@ -1,0 +1,6 @@
+[
+  {"id":"P32","participant":"P32","video":"/absolute/path/to/video1205715970.mp4","eaf":"/absolute/path/to/P32.eaf","tier":"default","split":"train","annotations_complete":false},
+  {"id":"participant_2","participant":"participant_2","video":"/absolute/path/to/video2.mp4","eaf":"/absolute/path/to/participant2.eaf","tier":"default","split":"train","annotations_complete":false},
+  {"id":"participant_3","participant":"participant_3","video":"/absolute/path/to/video3.mp4","eaf":"/absolute/path/to/participant3.eaf","tier":"default","split":"val","annotations_complete":false},
+  {"id":"participant_4","participant":"participant_4","video":"/absolute/path/to/video4.mp4","eaf":"/absolute/path/to/participant4.eaf","tier":"default","split":"test","annotations_complete":false}
+]
