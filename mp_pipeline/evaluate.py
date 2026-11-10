@@ -39,6 +39,7 @@ def main():
     p=argparse.ArgumentParser(description='Duration-based evaluation against a fully annotated EAF.')
     p.add_argument('--segments',required=True);p.add_argument('--eaf',required=True)
     p.add_argument('--tier',default='default');p.add_argument('--out',required=True)
+    p.add_argument('--boundary-tolerance-sec',type=float,default=None,help='Also report one-to-one event scores with this start/end timing buffer; original duration scores are preserved.')
     p.add_argument('--annotations-complete',action='store_true',required=True)
     a=p.parse_args()
     if a.segments.endswith('.json'):
@@ -50,6 +51,10 @@ def main():
     if not rows:raise ValueError('Empty predictions')
     events=annotations(a.eaf,max(r['end_sec'] for r in rows),a.tier)
     result=evaluate_segments(rows,events)
+    if a.boundary_tolerance_sec is not None:
+        from .event_timing import event_timing
+        result['event_timing_exact'] = event_timing(rows,events,0)
+        result['event_timing_buffered'] = event_timing(rows,events,a.boundary_tolerance_sec)
     from pathlib import Path
     out=Path(a.out);out.parent.mkdir(parents=True,exist_ok=True)
     out.write_text(json.dumps(result,indent=2));print(json.dumps(result,indent=2))
