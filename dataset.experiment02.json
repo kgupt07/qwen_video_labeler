@@ -1,0 +1,49 @@
+[
+  {
+    "id": "P7",
+    "participant": "P7",
+    "video": "videos/P7/video1914949190.mp4",
+    "eaf": "annotations/P7.eaf",
+    "tier": "default",
+    "split": "train",
+    "annotations_complete": true
+  },
+  {
+    "id": "P69",
+    "participant": "P69",
+    "video": "videos/P69/video1950526979.mp4",
+    "eaf": "annotations/P69.eaf",
+    "tier": "default",
+    "split": "train",
+    "annotations_complete": true
+  },
+  {
+    "id": "P6",
+    "participant": "P6",
+    "video": "videos/P6/video1500101215.mp4",
+    "eaf": "annotations/P6.eaf",
+    "tier": "default",
+    "split": "train",
+    "annotations_complete": true
+  },
+  {
+    "id": "P34",
+    "participant": "P34",
+    "video": "videos/P34/video1752911593.mp4",
+    "eaf": "annotations/P34.eaf",
+    "storage": "additions",
+    "tier": "default",
+    "split": "val",
+    "annotations_complete": true
+  },
+  {
+    "id": "P8",
+    "participant": "P8",
+    "video": "videos/P8/video1199632081.mp4",
+    "eaf": "annotations/P8.eaf",
+    "storage": "additions",
+    "tier": "default",
+    "split": "test",
+    "annotations_complete": true
+  }
+]

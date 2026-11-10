@@ -11,7 +11,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest='command', required=True)
     extraction = sub.add_parser('extract')
-    extraction.add_argument('--recording', required=True, choices=['P7', 'P69', 'P6'])
+    extraction.add_argument('--recording', required=True, help='Recording id from the active manifest, e.g. P34')
     training = sub.add_parser('train')
     training.add_argument('--run-name', required=True)
     training.add_argument('--device', default='cuda', choices=['cuda', 'cpu'])
@@ -22,6 +22,9 @@ def main():
         p.error('Run python configure_scholar.py first.')
     config = json.loads(settings.read_text())
     if a.command == 'extract':
+        rows = json.loads(Path(config['manifest']).read_text())
+        if a.recording not in [r['id'] for r in rows]:
+            p.error(f'Recording {a.recording} is not in the active manifest.')
         if not Path(config['model']).is_file():
             p.error(f'Download the Pose Landmarker Full asset to {config["model"]}; see UPLOAD_README.md.')
         cmd = [sys.executable, '-m', 'mp_pipeline.extract', '--manifest', config['manifest'],

@@ -11,5 +11,5 @@ set -euo pipefail
 # One recording per job. Benchmark before assuming the full run fits four hours.
 # Usage: sbatch run_extract.sbatch P7
 cd "${SLURM_SUBMIT_DIR:?Submit using sbatch from the Home project folder}"
-RECORDING=${1:?Provide P7, P69, or P6}
+RECORDING=${1:?Provide a recording id from the active manifest, e.g. P34}
 .venv-mediapipe/bin/python scholar_run.py extract --recording "$RECORDING"

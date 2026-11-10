@@ -44,3 +44,6 @@ dataset.scholar.json
 annotations/
 *.eaf
 *.pfsx
+
+# Experiment-specific generated Scholar manifests
+dataset.scholar.*.json

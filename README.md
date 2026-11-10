@@ -1,5 +1,7 @@
 # MediaPipe branch
 
+For three-participant training with P34 validation and P8 testing, see [EXPERIMENT02.md](EXPERIMENT02.md).
+
 For the new pose + ST-GCN pipeline, start with [MEDIAPIPE.md](MEDIAPIPE.md). Qwen scripts below remain available for comparison.
 
 # qwen_video_labeler
