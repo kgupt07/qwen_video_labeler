@@ -9,12 +9,12 @@ from .data import load_cache, windows, IDS, LABELS, VERSION
 from .model import STGCN
 from .train import device
 
-NAMES=['Break (B0)','Digital Distraction (D0)','Non-Digital Distraction (D1)','None (studying)']
+NAMES=LABELS
 
 
 def segments(records,duration):
     # Exact overlap weighting for partial seconds; no fabricated missing-bin labels.
-    n=math.ceil(duration);acc=np.zeros((n,4));weight=np.zeros(n)
+    n=math.ceil(duration);acc=np.zeros((n,len(LABELS)));weight=np.zeros(n)
     for r in records:
         for i in range(int(r['start']), min(math.ceil(r['end']),n)):
             amount=max(0,min(i+1,r['end'])-max(i,r['start']))
@@ -41,7 +41,7 @@ def main():
     p.add_argument('--device',default='auto');a=p.parse_args()
     checkpoint=torch.load(a.checkpoint,map_location='cpu',weights_only=True)
     config=checkpoint['config']
-    if config['version']!=VERSION or config['labels']!=LABELS or config['model']!='compact-stgcn-v1':
+    if config['version']!=VERSION or config['labels']!=LABELS or config['model']!='compact-stgcn-binary-v1':
         raise ValueError('Incompatible checkpoint')
     pose,times,meta=load_cache(a.cache)
     if any(meta[k]!=v for k,v in config['extraction'].items()):

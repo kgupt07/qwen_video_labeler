@@ -1,3 +1,5 @@
+> **Binary branch:** Follow [BINARY.md](BINARY.md) for the active two-label pipeline and Scholar commands. The instructions below document the earlier four-class experiments.
+
 # Experiment 2: three training participants
 
 Training: P7, P69, P6. Validation: P34. Test: P8. This changes the participant split only; the compact model, default training parameters, and landmark processing stay the same. P6 is now training data and is no longer a held-out test for this experiment. The previously extracted P7/P69/P6 caches are reused. Only P7 currently supplies D1 training annotations.

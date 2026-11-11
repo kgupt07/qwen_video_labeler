@@ -33,6 +33,10 @@ def main():
             '--annotations-complete','--out',base/'metrics.json')
         report=json.loads((base/'metrics.json').read_text())
         assert report['duration']==8
+        assert set(report['per_class']) == {'off_task','on_task'}
+        assert len(report['confusion']) == 2
+        predictions=json.loads((base/'pred.segments.json').read_text())
+        assert all(r['label_id'] in ['off_task','on_task'] for r in predictions)
         meta=json.loads((base/'pred.metadata.json').read_text())
         assert not meta['seen_in_training_or_validation']
         print('Synthetic training, checkpoint loading, held-out prediction, and evaluation passed.')

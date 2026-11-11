@@ -1,3 +1,5 @@
+> **Binary branch:** Follow [BINARY.md](BINARY.md) for the active two-label pipeline and Scholar commands. The instructions below document the earlier four-class experiments.
+
 # MediaPipe branch
 
 For three-participant training with P34 validation and P8 testing, see [EXPERIMENT02.md](EXPERIMENT02.md).

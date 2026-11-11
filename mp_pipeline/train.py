@@ -69,7 +69,7 @@ def main():
     validation=DataLoader(val,batch_size=a.batch_size)
     config=dict(version=VERSION,labels=LABELS,window_sec=a.window_sec,stride_sec=a.stride_sec,
         extraction={k:train.metadata[0][k] for k in ['sample_fps','model_sha256','confidence_threshold','mediapipe_version']},
-        preprocessing='frame-centroid-rms-xyz-confidence-mask-v1',model='compact-stgcn-v1',
+        preprocessing='frame-centroid-rms-xyz-confidence-mask-v1',model='compact-stgcn-binary-v1',
         arguments=vars(a),manifest=rows,manifest_sha256=digest(a.manifest),
         eaf_sha256={r['id']:digest(r['eaf']) for r in train_rows+val_rows},
         class_weights=weights.tolist(),training_support_windows=support.tolist(),
@@ -84,7 +84,7 @@ def main():
             loss=-(weighted*model(x).log_softmax(1)).sum()/weighted.sum()
             loss.backward();torch.nn.utils.clip_grad_norm_(model.parameters(),1);opt.step()
             total+=loss.item()*len(x)
-        model.eval();cm=np.zeros((4,4))
+        model.eval();cm=np.zeros((len(LABELS),len(LABELS)))
         with torch.no_grad():
             for x,y in validation:
                 pred=model(x.to(dev)).argmax(1).cpu().numpy()

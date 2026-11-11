@@ -4,8 +4,9 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 import numpy as np
 
-LABELS = ['B0', 'D0', 'D1', 'None']
-IDS = ['A', 'B', 'C', 'D']
+LABELS = ['off_task', 'on_task']
+IDS = LABELS.copy()
+LABEL_MAP = {'B0': 0, 'D0': 0, 'D1': 0, 'None': 1, 'off_task': 0, 'on_task': 1}
 VERSION = 1
 
 
@@ -30,7 +31,7 @@ def manifest(path):
         if row['split'] not in ['train', 'val', 'test']:
             raise ValueError('split must be train, val, or test')
         if row['annotations_complete'] is not True:
-            raise ValueError('Explicit annotations_complete=true is required before treating gaps as None.')
+            raise ValueError('Explicit annotations_complete=true is required before treating gaps as on_task.')
         if not row['id'] or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-' for c in row['id']):
             raise ValueError('Use a simple alphanumeric id with underscores or hyphens.')
         if row['id'] in ids:
@@ -67,24 +68,31 @@ def annotations(path, duration, tier='default', video=None):
     events = []
     for a in tiers[0].findall('.//ALIGNABLE_ANNOTATION'):
         label = (a.findtext('ANNOTATION_VALUE') or '').strip()
-        if label not in LABELS:
-            raise ValueError(f'Unknown label {label!r}; expected {LABELS}')
+        if label not in LABEL_MAP:
+            raise ValueError(f'Unknown label {label!r}; expected {list(LABEL_MAP)}')
         s, e = times[a.get('TIME_SLOT_REF1')], times[a.get('TIME_SLOT_REF2')]
         if not 0 <= s < e <= duration + 0.001:
             raise ValueError(f'Annotation outside recording: {s}, {e}; duration={duration}')
-        events.append((s, min(e, duration), LABELS.index(label)))
+        events.append((s, min(e, duration), LABEL_MAP[label]))
     events.sort()
     if any(a[1] > b[0] for a, b in zip(events, events[1:])):
         raise ValueError('Overlapping annotations cannot be assigned a single ground-truth class.')
-    return events
+    # Adjacent original categories form one continuous binary event.
+    merged = []
+    for s, e, label in events:
+        if merged and merged[-1][1] == s and merged[-1][2] == label:
+            merged[-1] = (merged[-1][0], e, label)
+        else:
+            merged.append((s, e, label))
+    return merged
 
 
 def coverage(events, start, end):
-    y = np.zeros(4, dtype=np.float32)
-    y[3] = end - start
+    y = np.zeros(len(LABELS), dtype=np.float32)
+    y[1] = end - start
     for s, e, label in events:
         amount = max(0, min(e, end) - max(s, start))
-        y[3] -= amount
+        y[1] -= amount
         y[label] += amount
     return np.maximum(y, 0) / (end - start)
 

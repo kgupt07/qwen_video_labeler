@@ -4,6 +4,7 @@ This is a small, independently implemented variant, not the original checkpoint 
 """
 import torch
 from torch import nn
+from .data import LABELS
 
 # MediaPipe's 33-node body topology (including coarse facial and hand points).
 EDGES = [(0,1),(1,2),(2,3),(3,7),(0,4),(4,5),(5,6),(6,8),(9,10),
@@ -43,7 +44,7 @@ class STGCN(nn.Module):
         super().__init__()
         self.register_buffer('adjacency', adjacency())
         self.blocks = nn.ModuleList([Block(5, 32), Block(32, 64, 2), Block(64, 64, 2)])
-        self.classifier = nn.Linear(64, 4)
+        self.classifier = nn.Linear(64, len(LABELS))
 
     def forward(self, x):
         for block in self.blocks:

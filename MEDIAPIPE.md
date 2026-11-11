@@ -1,3 +1,5 @@
+> **Binary branch:** Follow [BINARY.md](BINARY.md) for the active two-label pipeline and Scholar commands. The instructions below document the earlier four-class experiments.
+
 # MediaPipe + compact ST-GCN
 
 This branch adds a supervised, four-class pose baseline. It keeps the Qwen scripts unchanged. The new path is:

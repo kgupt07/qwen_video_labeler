@@ -7,14 +7,14 @@ import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
 
-def configure(project, scratch, experiment="experiment01", additions=None):
+def configure(project, scratch, experiment="binary", additions=None):
     project, scratch = Path(project).resolve(), Path(scratch).resolve()
     if not scratch.is_dir():
         raise ValueError(f'Upload the Scratch project folder first: {scratch}')
-    if experiment not in ['experiment01', 'experiment02']:
+    if experiment not in ['experiment01', 'experiment02', 'binary']:
         raise ValueError('Unknown experiment')
     additions = Path(additions).resolve() if additions else scratch.parent / 'experiment02_data'
-    source = project / ('dataset.experiment02.json' if experiment == 'experiment02' else 'dataset.example.scholar.json')
+    source = project / ('dataset.experiment02.json' if experiment in ['experiment02', 'binary'] else 'dataset.example.scholar.json')
     rows = json.loads(source.read_text())
     for row in rows:
         storage = row.pop('storage', 'existing')
@@ -32,7 +32,7 @@ def configure(project, scratch, experiment="experiment01", additions=None):
         row.update(video=str(video), eaf=str(annotation))
     for name in ['models', 'landmarks', 'runs', 'outputs_mp']:
         (scratch / name).mkdir(exist_ok=True)
-    manifest = project / ('dataset.scholar.experiment02.json' if experiment == 'experiment02' else 'dataset.scholar.json')
+    manifest = project / ('dataset.scholar.binary.json' if experiment == 'binary' else ('dataset.scholar.experiment02.json' if experiment == 'experiment02' else 'dataset.scholar.json'))
     manifest.write_text(json.dumps(rows, indent=2) + '\n')
     config = dict(experiment=experiment, scratch=str(scratch), manifest=str(manifest),
                   cache_dir=str(scratch / 'landmarks'),
@@ -43,7 +43,7 @@ def configure(project, scratch, experiment="experiment01", additions=None):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--experiment', choices=['experiment01', 'experiment02'], default='experiment01')
+    p.add_argument('--experiment', choices=['experiment01', 'experiment02', 'binary'], default='binary')
     p.add_argument('--additions-dir', help='Defaults to experiment02_data beside the Scratch project')
     p.add_argument('--scratch-project', help='Actual path to qwen_video_labeler in Scratch')
     a = p.parse_args()

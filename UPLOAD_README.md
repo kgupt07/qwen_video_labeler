@@ -1,3 +1,5 @@
+> **Binary branch:** Follow [BINARY.md](BINARY.md) for the active two-label pipeline and Scholar commands. The instructions below document the earlier four-class experiments.
+
 # Scholar upload: two folders
 
 Upload the `qwen_video_labeler` folder inside **HOME_UPLOAD** into your Scholar Home Directory. Upload the `qwen_video_labeler` folder inside **SCRATCH_UPLOAD** into Scholar Scratch. Do not upload the outer HOME_UPLOAD/SCRATCH_UPLOAD wrappers themselves unless you intentionally adjust paths.
