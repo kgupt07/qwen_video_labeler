@@ -50,6 +50,18 @@ class RandomForestTests(unittest.TestCase):
             self.assertEqual(saved['model'].class_weight,'balanced')
             self.assertEqual(saved['threshold'],report['selected_threshold'])
             self.assertEqual(saved['model'].predict_proba(np.zeros((1,saved['model'].n_features_in_))).shape,(1,2))
+            from mp_pipeline.rf_training_report import run as report_run, validate_bundle
+            with contextlib.redirect_stdout(io.StringIO()):
+                diagnostic=report_run(out,cache,out/'training_performance.json',jobs=1)
+            self.assertFalse(diagnostic['test_loaded'])
+            for model_report in diagnostic['models']:
+                self.assertEqual({r['id'] for r in model_report['recordings']},{'0','1'})
+                self.assertAlmostEqual(model_report['pooled']['train']['baseline']['duration'],20)
+                original=next(r for r in report['comparison'] if r['window_sec']==model_report['window_sec'])
+                self.assertAlmostEqual(model_report['pooled']['val']['selected']['macro_f1'],original['selected']['macro_f1'])
+            with self.assertRaises(FileExistsError):report_run(out,cache,out/'training_performance.json',jobs=1)
+            saved['config']['feature_schema']='masked-pose-summary-v1'
+            with self.assertRaises(ValueError):validate_bundle(saved)
             with self.assertRaises(FileExistsError):run(m,cache,out,trees=5,jobs=1)
 
 

@@ -160,3 +160,29 @@ applies to the Random Forest comparison only. Shoulder estimation noise and
 camera perspective can still affect these features. Validation results will show
 whether this change improves detection; the tests establish preprocessing
 behavior, not real-world accuracy.
+
+### Training-fit diagnostic (saved shoulder-based forests)
+
+Run inside an allocated CPU session, using the same environment:
+
+```bash
+cd ~/qwen_video_labeler
+git pull --ff-only origin media_pipe_binary
+source .venv-mediapipe/bin/activate
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -u -m mp_pipeline.rf_training_report --run-name rf_shoulders_experiment02 --jobs 4
+```
+
+This loads the saved 5s/10s forests, recomputes features for train and validation
+recordings only, and prints per-recording and pooled duration-based precision,
+recall, off-task F1, macro F1 and accuracy. Both threshold 0.5 and the already-fixed
+P34-selected threshold are evaluated; no threshold is selected using training scores.
+The JSON additionally contains majority-window fit metrics at threshold 0.5.
+Pooled metrics are computed by summing confusion matrices, not averaging F1 values.
+The saved model's manifest is authoritative, and EAF digests, extraction settings,
+feature schema and scikit-learn version are checked. P8 files are never opened.
+No retraining or extraction occurs. This supports v2 shoulder-based forests only.
+
+The output is `training_performance.json` in the existing run folder. Existing
+reports are protected; pass `--out /path/to/new-report.json` to repeat. Training
+metrics are in-sample diagnostics and can be optimistic, especially with overlapping
+windows. They do not establish generalization. P34 scores also reflect prior tuning.
