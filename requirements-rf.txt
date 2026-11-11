@@ -1,0 +1,2 @@
+# Add to the existing MediaPipe environment; do not reinstall its requirements.
+scikit-learn==1.5.2

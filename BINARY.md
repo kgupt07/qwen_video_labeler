@@ -76,3 +76,64 @@ THRESHOLD=$(python -c "import json; print(json.load(open('$SCRATCH_PROJECT/runs/
 
 The threshold is applied after overlap-weighted per-second probability aggregation;
 window records also reflect the requested threshold. The checkpoint is unchanged.
+
+## Random Forest comparison: 5-second versus 10-second windows
+
+This CPU-only experiment reuses all existing caches, trains on P7/P69/P6, and
+selects settings on P34. It never opens test caches or test annotations. Run:
+
+```bash
+cd ~/qwen_video_labeler
+git pull --ff-only origin media_pipe_binary
+source .venv-mediapipe/bin/activate
+python -m pip install -r requirements-rf.txt
+python configure_scholar.py --experiment binary
+sbatch run_random_forest.sbatch rf_binary_experiment02
+```
+
+Watch `rf-train-JOB_ID.out`. No MediaPipe extraction or GPU is needed.
+Alternatively, inside an allocated four-core CPU session:
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -u -m mp_pipeline.random_forest --run-name rf_binary_experiment02 --jobs 4
+```
+
+Use only one launch method. Use a new run name if the output directory exists.
+Results are under Scratch `qwen_video_labeler/runs/rf_binary_experiment02`:
+
+- `comparison.json`: baseline (0.5) and selected threshold precision/recall/F1,
+  macro F1, confusion matrices, selected window and model.
+- `landmark_quality.json`: fraction of sampled frames with any valid landmark,
+  all seven upper-body landmarks, per-joint coverage and valid confidence.
+  These measure detection availability, not positional accuracy or identity.
+- `rf_5s.validation.json` and `rf_10s.validation.json`: full threshold sweeps
+  and two-second buffered event scores at the selected threshold.
+- `rf_5s.joblib` and `rf_10s.joblib`: models plus feature/configuration provenance.
+- Matching `.windows.jsonl` and `.segments.json`: P34 probabilities/predictions.
+
+Both forests use 300 trees, maximum depth 12, minimum leaf size 5, balanced class
+weights computed from training labels, and seed 42. Each window advances by half
+its length. Features summarize masked normalized joint coordinates, confidence,
+coverage, speed, relative head/torso/wrist vectors and elbow/shoulder angle cosines.
+Missing frames are excluded from posture statistics and motion differences;
+coverage remains an explicit feature. Partial windows include padding in coverage.
+
+Training targets use the majority annotated duration in each window (ties off_task).
+This differs from ST-GCN's fractional training targets; evaluation still credits
+fractional annotated durations exactly. This is a practical pipeline comparison,
+not an isolated architecture ablation. Thresholds use the fixed 0.00–1.00 grid
+(step 0.01). Selection maximizes **off_task F1**, with macro F1 as the first tie
+breaker. Threshold ties then prefer closest to 0.5 and finally higher thresholds;
+window ties prefer the shorter window. Scores optimized on P34 are validation
+scores, not unbiased estimates of future performance. Compare both baseline and
+selected scores to the existing P34 ST-GCN results; P8 remains out of selection.
+The earlier threshold tuner used macro F1, so its selected score is not a comparison
+under the same objective. No automated ST-GCN retraining or P8 evaluation is run.
+
+Read the main output after completion:
+
+```bash
+SCRATCH_PROJECT=$(python -c "import json; print(json.load(open('scholar_paths.json'))['scratch'])")
+cat "$SCRATCH_PROJECT/runs/rf_binary_experiment02/comparison.json"
+cat "$SCRATCH_PROJECT/runs/rf_binary_experiment02/landmark_quality.json"
+```
