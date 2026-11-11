@@ -13,6 +13,34 @@ from .evaluate import evaluate_segments
 from .event_timing import event_timing
 
 
+# Pose indices 0..22 cover head, shoulders, arms and coarse hand landmarks.
+UPPER_JOINTS = tuple(range(23))
+FEATURE_SCHEMA = 'shoulder-upper-body-summary-v2'
+MIN_SHOULDER_WIDTH = 0.001
+
+
+def shoulder_features(pose):
+    """Normalize raw cached poses, independent of which non-reference joints exist.
+
+    Shoulder midpoint and 3D shoulder distance define the frame reference.
+    Missing/degenerate references invalidate the entire frame: no imputation and
+    no velocity across these gaps. Lower-body joints never enter features.
+    """
+    pose = pose.astype(np.float32)
+    delta = pose[:,11,:3] - pose[:,12,:3]
+    scale = np.linalg.norm(delta,axis=1)
+    reference = (pose[:,11,4]>0) & (pose[:,12,4]>0) & (scale>=MIN_SHOULDER_WIDTH)
+    valid = (pose[:,:,4]>0) & reference[:,None]
+    valid[:,23:] = False
+    center = (pose[:,11,:3]+pose[:,12,:3])/2
+    out = np.zeros_like(pose)
+    xyz = (pose[:,:,:3]-center[:,None,:])/np.maximum(scale,MIN_SHOULDER_WIDTH)[:,None,None]
+    out[:,:,:3] = np.where(valid[:,:,None],xyz,0)
+    out[:,:,3] = np.where(valid,pose[:,:,3],0)
+    out[:,:,4] = valid
+    return out.transpose(2,0,1)
+
+
 def summary(values, valid):
     values = np.asarray(values)
     selected = values[np.asarray(valid)]
@@ -23,21 +51,21 @@ def describe(x, fps):
     """Masked posture/motion summaries; never differentiate across missing frames."""
     valid = x[4] > 0
     result = []
-    for joint in range(33):
+    for joint in UPPER_JOINTS:
         result.append(float(valid[:, joint].mean()))
         for channel in range(4):
             result.extend(summary(x[channel, :, joint], valid[:, joint]))
         speed = np.linalg.norm(np.diff(x[:3, :, joint], axis=1), axis=0)*fps
         result.extend(summary(speed, valid[1:, joint] & valid[:-1, joint]))
-    # Relative head, torso and wrist position vectors.
-    for a,b in [(0,11),(0,12),(11,23),(12,24),(15,11),(16,12),(15,0),(16,0)]:
+    # Relative head, shoulder and wrist position vectors.
+    for a,b in [(0,11),(0,12),(11,12),(15,11),(16,12),(15,0),(16,0)]:
         mask = valid[:,a] & valid[:,b]
         delta = x[:3,:,a]-x[:3,:,b]
         for channel in range(3):
             result.extend(summary(delta[channel],mask))
         result.extend(summary(np.linalg.norm(delta,axis=0),mask))
     # Elbow and shoulder angle cosines, invariant to global orientation.
-    for a,b,c in [(11,13,15),(12,14,16),(13,11,23),(14,12,24)]:
+    for a,b,c in [(11,13,15),(12,14,16),(13,11,12),(14,12,11)]:
         u,v = x[:3,:,a]-x[:3,:,b], x[:3,:,c]-x[:3,:,b]
         denom = np.linalg.norm(u,axis=0)*np.linalg.norm(v,axis=0)
         cosine = np.sum(u*v,axis=0)/np.maximum(denom,1e-8)
@@ -50,6 +78,7 @@ def diagnostics(pose):
     return dict(sampled_frames=len(pose), any_landmark_fraction=float(valid.any(1).mean()),
                 upper_body_complete_fraction=float(valid[:,[0,11,12,13,14,15,16]].all(1).mean()),
                 per_joint_valid_fraction=valid.mean(0).tolist(),
+                shoulder_reference_valid_fraction=float(shoulder_features(pose)[4,:,11].mean()),
                 mean_valid_confidence=float(pose[:,:,3][valid].mean()) if valid.any() else 0.)
 
 
@@ -66,7 +95,7 @@ def load_recording(row, cache_dir):
 
 def dataset(recording, window):
     pose,times,meta,events = recording
-    entries=list(windows(pose,times,meta['duration'],window,window/2,meta['sample_fps']))
+    entries=list(windows(pose,times,meta['duration'],window,window/2,meta['sample_fps'],transform=shoulder_features))
     x=np.stack([describe(v,meta['sample_fps']) for s,e,v in entries])
     y=np.stack([coverage(events,s,e) for s,e,v in entries])
     return x,y,[(s,e) for s,e,v in entries]
@@ -96,7 +125,10 @@ def run(manifest_path, cache_dir, out_dir, trees=300, jobs=4):
         raise ValueError('All caches must use identical extraction settings')
     quality={r['id']:dict(split=r['split'],**diagnostics(loaded[r['id']][0])) for r in train+val}
     (out/'landmark_quality.json').write_text(json.dumps(quality,indent=2))
-    config=dict(labels=LABELS,feature_schema='masked-pose-summary-v1',seed=42,
+    config=dict(labels=LABELS,feature_schema=FEATURE_SCHEMA,seed=42,
+                preprocessing=dict(reference='shoulder midpoint and 3D distance',
+                                   minimum_shoulder_width=MIN_SHOULDER_WIDTH,
+                                   joints=list(UPPER_JOINTS),invalid_reference='mask entire frame'),
                 objective='validation duration-based off_task F1',
                 threshold_ties='macro F1, closest to 0.5, then higher threshold',
                 window_ties='macro F1, then shorter window',
@@ -149,7 +181,7 @@ def run(manifest_path, cache_dir, out_dir, trees=300, jobs=4):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--settings',default='scholar_paths.json')
-    p.add_argument('--run-name',default='rf_binary_experiment02')
+    p.add_argument('--run-name',default='rf_shoulders_experiment02')
     p.add_argument('--jobs',type=int,default=int(os.environ.get('SLURM_CPUS_PER_TASK','4')))
     a=p.parse_args()
     if a.jobs<1 or not a.run_name or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-' for c in a.run_name):

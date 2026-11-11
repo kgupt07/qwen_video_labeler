@@ -88,18 +88,18 @@ git pull --ff-only origin media_pipe_binary
 source .venv-mediapipe/bin/activate
 python -m pip install -r requirements-rf.txt
 python configure_scholar.py --experiment binary
-sbatch run_random_forest.sbatch rf_binary_experiment02
+sbatch run_random_forest.sbatch rf_shoulders_experiment02
 ```
 
 Watch `rf-train-JOB_ID.out`. No MediaPipe extraction or GPU is needed.
 Alternatively, inside an allocated four-core CPU session:
 
 ```bash
-OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -u -m mp_pipeline.random_forest --run-name rf_binary_experiment02 --jobs 4
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -u -m mp_pipeline.random_forest --run-name rf_shoulders_experiment02 --jobs 4
 ```
 
 Use only one launch method. Use a new run name if the output directory exists.
-Results are under Scratch `qwen_video_labeler/runs/rf_binary_experiment02`:
+Results are under Scratch `qwen_video_labeler/runs/rf_shoulders_experiment02`:
 
 - `comparison.json`: baseline (0.5) and selected threshold precision/recall/F1,
   macro F1, confusion matrices, selected window and model.
@@ -114,7 +114,7 @@ Results are under Scratch `qwen_video_labeler/runs/rf_binary_experiment02`:
 Both forests use 300 trees, maximum depth 12, minimum leaf size 5, balanced class
 weights computed from training labels, and seed 42. Each window advances by half
 its length. Features summarize masked normalized joint coordinates, confidence,
-coverage, speed, relative head/torso/wrist vectors and elbow/shoulder angle cosines.
+coverage, speed, relative head/shoulder/wrist vectors and elbow/shoulder angle cosines.
 Missing frames are excluded from posture statistics and motion differences;
 coverage remains an explicit feature. Partial windows include padding in coverage.
 
@@ -134,6 +134,29 @@ Read the main output after completion:
 
 ```bash
 SCRATCH_PROJECT=$(python -c "import json; print(json.load(open('scholar_paths.json'))['scratch'])")
-cat "$SCRATCH_PROJECT/runs/rf_binary_experiment02/comparison.json"
-cat "$SCRATCH_PROJECT/runs/rf_binary_experiment02/landmark_quality.json"
+cat "$SCRATCH_PROJECT/runs/rf_shoulders_experiment02/comparison.json"
+cat "$SCRATCH_PROJECT/runs/rf_shoulders_experiment02/landmark_quality.json"
 ```
+
+
+### Shoulder-reference preprocessing update
+
+The Random Forest now uses feature schema `shoulder-upper-body-summary-v2`.
+Coordinates are centered at the two-shoulder midpoint and divided by their 3D
+separation. Only joints 0–22 (head, shoulders, arms and coarse hands) contribute;
+hips and legs cannot change the reference or enter the classifier. If either
+shoulder is missing or shoulder separation is below 0.001 in cached coordinate
+units, the frame is masked. Motion requires valid joints and a valid shoulder
+reference in both consecutive samples. No positions are carried across gaps.
+Per-joint coverage remains an explicit missing-data feature. The quality report
+adds `shoulder_reference_valid_fraction`.
+
+Retrain both forests using the commands above and the new run name
+`rf_shoulders_experiment02`; the previous `rf_binary_experiment02` directory
+remains the baseline. Existing caches and dependencies are reused. Saved v1
+forests require v1 features and must not be fed v2 features. ST-GCN retains its
+original preprocessing for compatibility with existing checkpoints; this update
+applies to the Random Forest comparison only. Shoulder estimation noise and
+camera perspective can still affect these features. Validation results will show
+whether this change improves detection; the tests establish preprocessing
+behavior, not real-world accuracy.

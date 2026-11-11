@@ -122,7 +122,7 @@ def features(pose):
     return x.transpose(2, 0, 1)  # channels, time, joints
 
 
-def windows(pose, times, duration, window, stride, fps):
+def windows(pose, times, duration, window, stride, fps, transform=features):
     if min(window, stride, fps) <= 0 or stride > window:
         raise ValueError('Require positive settings and stride <= window (no coverage gaps).')
     length = round(window * fps)
@@ -137,4 +137,4 @@ def windows(pose, times, duration, window, stride, fps):
         idx = np.where(abs(times[left] - grid) <= abs(times[right] - grid), left, right)
         out = pose[idx].copy()
         out[(grid >= end) | (abs(times[idx] - grid) > 0.75 / fps)] = 0
-        yield float(start), float(end), features(out)
+        yield float(start), float(end), transform(out)

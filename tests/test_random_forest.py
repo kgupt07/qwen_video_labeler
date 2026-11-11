@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 import joblib
 import numpy as np
-from mp_pipeline.random_forest import describe, diagnostics, run, dataset
+from mp_pipeline.random_forest import describe, diagnostics, run, dataset, shoulder_features, FEATURE_SCHEMA
 from test_pipeline import eaf
 
 
@@ -46,7 +46,47 @@ class RandomForestTests(unittest.TestCase):
             for r in report['comparison']:
                 self.assertGreaterEqual(r['selected']['per_class']['off_task']['f1'],r['baseline']['per_class']['off_task']['f1'])
             saved=joblib.load(out/report['selected_model'])
+            self.assertEqual(saved['config']['feature_schema'],FEATURE_SCHEMA)
             self.assertEqual(saved['model'].class_weight,'balanced')
             self.assertEqual(saved['threshold'],report['selected_threshold'])
-            self.assertEqual(saved['model'].predict_proba(np.zeros((1,435))).shape,(1,2))
+            self.assertEqual(saved['model'].predict_proba(np.zeros((1,saved['model'].n_features_in_))).shape,(1,2))
             with self.assertRaises(FileExistsError):run(m,cache,out,trees=5,jobs=1)
+
+
+class ShoulderPreprocessingTests(unittest.TestCase):
+    def pose(self):
+        pose=np.zeros((4,33,5),dtype=np.float32)
+        pose[:,:,3:]=1
+        pose[:,11,:3]=[.3,.5,0]
+        pose[:,12,:3]=[.7,.5,0]
+        pose[:,0,:3]=[.5,.2,0]
+        pose[:,15,:3]=[.2,.6,0]
+        return pose
+
+    def test_missing_lower_body_cannot_move_upper_body(self):
+        pose=self.pose(); original=shoulder_features(pose)
+        pose[1:,23:,:3]=100
+        pose[::2,23:,4]=0
+        np.testing.assert_array_equal(shoulder_features(pose),original)
+        np.testing.assert_array_equal(describe(shoulder_features(pose),10),describe(original,10))
+        # A disappearing wrist cannot alter head/shoulder coordinates.
+        pose[1,15,:]=0
+        np.testing.assert_array_equal(shoulder_features(pose)[:3,:,0],original[:3,:,0])
+        self.assertEqual(describe(shoulder_features(pose),10)[9],0)
+
+    def test_invalid_reference_and_no_motion_across_gap(self):
+        pose=self.pose();pose[1,11,4]=0;pose[2,0,0]=.9
+        pose[3,12,:3]=pose[3,11,:3]
+        x=shoulder_features(pose)
+        self.assertTrue(np.isfinite(x).all())
+        self.assertTrue((x[:,[1,3],:]==0).all())
+        np.testing.assert_array_equal(describe(x,10)[9:11],[0,0])
+
+    def test_translation_scale_and_partial_window(self):
+        pose=self.pose(); shifted=pose.copy();shifted[:,:,:3]=pose[:,:,:3]*2+3
+        np.testing.assert_allclose(shoulder_features(shifted),shoulder_features(pose),atol=2e-6)
+        recording=(pose,np.arange(4)/10,dict(duration=.4,sample_fps=10),[])
+        x,y,intervals=dataset(recording,5)
+        self.assertTrue(np.isfinite(x).all())
+        self.assertEqual(intervals,[(0.,.4)])
+        np.testing.assert_allclose(y,[[0,1]])

@@ -11,4 +11,4 @@ set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:?Submit from the Home project folder}"
 export OMP_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
-.venv-mediapipe/bin/python -u -m mp_pipeline.random_forest --run-name "${1:-rf_binary_experiment02}" --jobs "$SLURM_CPUS_PER_TASK"
+.venv-mediapipe/bin/python -u -m mp_pipeline.random_forest --run-name "${1:-rf_shoulders_experiment02}" --jobs "$SLURM_CPUS_PER_TASK"
