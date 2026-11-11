@@ -186,3 +186,28 @@ The output is `training_performance.json` in the existing run folder. Existing
 reports are protected; pass `--out /path/to/new-report.json` to repeat. Training
 metrics are in-sample diagnostics and can be optimistic, especially with overlapping
 windows. They do not establish generalization. P34 scores also reflect prior tuning.
+
+### Leave-one-participant-out diagnostic within the training set
+
+```bash
+cd ~/qwen_video_labeler
+git pull --ff-only origin media_pipe_binary
+source .venv-mediapipe/bin/activate
+python configure_scholar.py --experiment binary
+sbatch run_rf_holdout.sbatch rf_participant_holdout
+```
+
+Watch `rf-holdout-JOB_ID.out`. This trains six fresh forests: each of 5s and 10s
+windows with P7, P69, and P6 held out in turn. All recordings of the held-out
+participant are excluded from that fold's training. Class weights are calculated
+from the two remaining training participants. The shoulder preprocessing and
+forest settings match the previous run. Threshold is fixed at 0.50 throughout;
+there is no threshold sweep or automatic model selection. Original validation
+and test recordings (P34/P8) are never loaded. Existing caches are reused.
+
+The log prints precision/recall/off-task F1/macro F1/accuracy for each fold and
+pooled duration-based scores. Scratch `runs/rf_participant_holdout` contains
+`holdout_report.json`, configuration, six diagnostic forests and held-out segments.
+Use a new run name for repeats. This is an exploratory diagnostic on participants
+already used in development, with only two people per training fold, not a final
+unbiased test or a replacement for training on all training participants.
