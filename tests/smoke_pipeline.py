@@ -31,6 +31,15 @@ def main():
             '--out-prefix',base/'pred','--device','cpu')
         run('mp_pipeline.evaluate','--segments',base/'pred.segments.json','--eaf',base/'2.eaf',
             '--annotations-complete','--out',base/'metrics.json')
+        run('mp_pipeline.predict','--cache',cache/'1.npz','--checkpoint',base/'run/best.pt',
+            '--out-prefix',base/'val','--device','cpu')
+        run('mp_pipeline.tune_threshold','--prediction-prefix',base/'val',
+            '--checkpoint',base/'run/best.pt','--out',base/'threshold.json')
+        tuning=json.loads((base/'threshold.json').read_text())
+        assert tuning['validation_recording']=='1'
+        assert tuning['selected']['macro_f1'] >= tuning['baseline']['macro_f1']
+        run('mp_pipeline.predict','--cache',cache/'2.npz','--checkpoint',base/'run/best.pt',
+            '--out-prefix',base/'tuned','--device','cpu','--off-task-threshold',tuning['threshold'])
         report=json.loads((base/'metrics.json').read_text())
         assert report['duration']==8
         assert set(report['per_class']) == {'off_task','on_task'}

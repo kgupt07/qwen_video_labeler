@@ -42,3 +42,37 @@ python -m mp_pipeline.evaluate --segments "$SCRATCH_PROJECT/outputs_mp/P8_binary
 ```
 
 Predictions use literal binary label names for both label IDs and labels. Metrics include a 2x2 confusion matrix ordered `[off_task, on_task]`, per-class precision/recall/F1, macro F1, accuracy, and an always-on-task baseline. Optional event timing scores measure off-task episodes only. Binary and four-class metrics describe different tasks and are not directly comparable.
+
+## Tune the decision threshold on P34 (no retraining or extraction)
+
+The default threshold is 0.5. The following uses only validation participant P34 and
+selects the threshold maximizing duration-based macro F1 on a fixed 0.00–1.00 grid
+(step 0.01). Ties prefer the value closest to 0.5, then the higher threshold.
+The report includes baseline and selected per-class precision, recall, F1, and the
+full sweep. Improvement on validation is not a guarantee of improvement on unseen participants.
+P8 has already been inspected, so any later P8 evaluation is a follow-up result,
+not a new untouched test. Do not use its results to select the threshold.
+
+```bash
+cd ~/qwen_video_labeler
+git pull --ff-only origin media_pipe_binary
+source .venv-mediapipe/bin/activate
+SCRATCH_PROJECT=$(python -c "import json; print(json.load(open('scholar_paths.json'))['scratch'])")
+python -m mp_pipeline.predict --cache "$SCRATCH_PROJECT/landmarks/P34.npz" --checkpoint "$SCRATCH_PROJECT/runs/binary_experiment02/best.pt" --out-prefix "$SCRATCH_PROJECT/outputs_mp/P34_binary_threshold" --device cpu
+python -m mp_pipeline.tune_threshold --prediction-prefix "$SCRATCH_PROJECT/outputs_mp/P34_binary_threshold" --checkpoint "$SCRATCH_PROJECT/runs/binary_experiment02/best.pt" --out "$SCRATCH_PROJECT/runs/binary_experiment02/threshold.json"
+```
+
+Run in the allocated CPU session. Existing outputs are protected; use a fresh prefix
+and tuning filename if repeating. The tuner checks that predictions belong to this
+checkpoint and to its validation split, and that annotations match training provenance.
+
+To apply the fixed selected threshold in a subsequent prediction, read it from the
+report and pass it to `mp_pipeline.predict` with a fresh output prefix:
+
+```bash
+THRESHOLD=$(python -c "import json; print(json.load(open('$SCRATCH_PROJECT/runs/binary_experiment02/threshold.json'))['threshold'])")
+# Add --off-task-threshold "$THRESHOLD" to your prediction command.
+```
+
+The threshold is applied after overlap-weighted per-second probability aggregation;
+window records also reflect the requested threshold. The checkpoint is unchanged.

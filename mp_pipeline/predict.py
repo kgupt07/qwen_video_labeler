@@ -12,7 +12,9 @@ from .train import device
 NAMES=LABELS
 
 
-def segments(records,duration):
+def segments(records,duration,off_task_threshold=0.5):
+    if not math.isfinite(off_task_threshold) or not 0 <= off_task_threshold <= 1:
+        raise ValueError("off_task_threshold must be between zero and one")
     # Exact overlap weighting for partial seconds; no fabricated missing-bin labels.
     n=math.ceil(duration);acc=np.zeros((n,len(LABELS)));weight=np.zeros(n)
     for r in records:
@@ -20,7 +22,7 @@ def segments(records,duration):
             amount=max(0,min(i+1,r['end'])-max(i,r['start']))
             acc[i]+=amount*np.array([r['probs'][k] for k in IDS]);weight[i]+=amount
     if np.any(weight==0):raise ValueError('Prediction coverage gap')
-    probabilities=acc/weight[:,None];pred=probabilities.argmax(1)
+    probabilities=acc/weight[:,None];pred=np.where(probabilities[:,0] >= off_task_threshold,0,1)
     rows=[]
     for i,k in enumerate(pred):
         if rows and rows[-1]['label_id']==IDS[k]:rows[-1]['end_sec']=min(i+1,duration)
@@ -38,7 +40,10 @@ def main():
     p=argparse.ArgumentParser(description='Predict cached poses using a trained ST-GCN.')
     p.add_argument('--cache',required=True);p.add_argument('--checkpoint',required=True)
     p.add_argument('--out-prefix',required=True);p.add_argument('--stride-sec',type=float)
+    p.add_argument('--off-task-threshold',type=float,default=0.5)
     p.add_argument('--device',default='auto');a=p.parse_args()
+    if not math.isfinite(a.off_task_threshold) or not 0 <= a.off_task_threshold <= 1:
+        p.error('--off-task-threshold must be between zero and one')
     checkpoint=torch.load(a.checkpoint,map_location='cpu',weights_only=True)
     config=checkpoint['config']
     if config['version']!=VERSION or config['labels']!=LABELS or config['model']!='compact-stgcn-binary-v1':
@@ -55,8 +60,8 @@ def main():
         for s,e,x in windows(pose,times,meta['duration'],config['window_sec'],
                              a.stride_sec if a.stride_sec is not None else config['stride_sec'],meta['sample_fps']):
             probs=model(torch.from_numpy(x)[None].to(dev)).softmax(1)[0].cpu().tolist()
-            records.append(dict(start=s,end=e,probs=dict(zip(IDS,probs)),pred=IDS[int(np.argmax(probs))]))
-    rows=segments(records,meta['duration'])
+            records.append(dict(start=s,end=e,probs=dict(zip(IDS,probs)),pred=IDS[0 if probs[0] >= a.off_task_threshold else 1]))
+    rows=segments(records,meta['duration'],a.off_task_threshold)
     Path(str(prefix)+'.windows.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in records))
     Path(str(prefix)+'.segments.json').write_text(json.dumps(rows,indent=2))
     with open(str(prefix)+'.segments.csv','w',newline='') as f:
