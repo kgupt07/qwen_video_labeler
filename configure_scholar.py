@@ -7,21 +7,26 @@ import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
 
-def configure(project, scratch, experiment="binary", additions=None):
+def configure(project, scratch, experiment="binary", additions=None, expanded=None):
     project, scratch = Path(project).resolve(), Path(scratch).resolve()
     if not scratch.is_dir():
         raise ValueError(f'Upload the Scratch project folder first: {scratch}')
-    if experiment not in ['experiment01', 'experiment02', 'binary']:
+    if experiment not in ['experiment01', 'experiment02', 'binary', 'binary_expanded']:
         raise ValueError('Unknown experiment')
     additions = Path(additions).resolve() if additions else scratch.parent / 'experiment02_data'
     source = project / ('dataset.experiment02.json' if experiment in ['experiment02', 'binary'] else 'dataset.example.scholar.json')
+    if experiment == 'binary_expanded':
+        source = project / 'dataset.binary_expanded.json'
+    expanded = Path(expanded).resolve() if expanded else scratch.parent / 'binary_expanded_data'
     rows = json.loads(source.read_text())
     for row in rows:
         storage = row.pop('storage', 'existing')
-        if storage not in ['existing', 'additions']:
+        if storage not in ['existing', 'additions', 'expanded']:
             raise ValueError(f'Unknown storage location: {storage}')
-        video = ((additions if storage == 'additions' else scratch) / row['video']).resolve()
-        annotation = ((additions if storage == 'additions' else project) / row['eaf']).resolve()
+        video_root = {'existing': scratch, 'additions': additions, 'expanded': expanded}[storage]
+        annotation_root = {'existing': project, 'additions': additions, 'expanded': expanded}[storage]
+        video = (video_root / row['video']).resolve()
+        annotation = (annotation_root / row['eaf']).resolve()
         if not video.is_file() or not annotation.is_file():
             raise FileNotFoundError(f'Missing video or EAF for {row["id"]}: {video}, {annotation}')
         root = ET.parse(annotation).getroot()
@@ -33,6 +38,8 @@ def configure(project, scratch, experiment="binary", additions=None):
     for name in ['models', 'landmarks', 'runs', 'outputs_mp']:
         (scratch / name).mkdir(exist_ok=True)
     manifest = project / ('dataset.scholar.binary.json' if experiment == 'binary' else ('dataset.scholar.experiment02.json' if experiment == 'experiment02' else 'dataset.scholar.json'))
+    if experiment == 'binary_expanded':
+        manifest = project / 'dataset.scholar.binary_expanded.json'
     manifest.write_text(json.dumps(rows, indent=2) + '\n')
     config = dict(experiment=experiment, scratch=str(scratch), manifest=str(manifest),
                   cache_dir=str(scratch / 'landmarks'),
@@ -43,8 +50,9 @@ def configure(project, scratch, experiment="binary", additions=None):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--experiment', choices=['experiment01', 'experiment02', 'binary'], default='binary')
+    p.add_argument('--experiment', choices=['experiment01', 'experiment02', 'binary', 'binary_expanded'], default='binary')
     p.add_argument('--additions-dir', help='Defaults to experiment02_data beside the Scratch project')
+    p.add_argument('--expanded-dir', help='Defaults to binary_expanded_data beside the Scratch project')
     p.add_argument('--scratch-project', help='Actual path to qwen_video_labeler in Scratch')
     a = p.parse_args()
     scratch = a.scratch_project
@@ -57,7 +65,7 @@ def main():
         if not root:
             p.error('RCAC_SCRATCH is unset. Supply --scratch-project with the path copied from Scholar.')
         scratch = str(Path(root) / 'qwen_video_labeler')
-    config = configure(project, scratch, a.experiment, a.additions_dir)
+    config = configure(project, scratch, a.experiment, a.additions_dir, a.expanded_dir)
     rows = json.loads(Path(config['manifest']).read_text())
     print(f'Verified {len(rows)} video/EAF pairs for {a.experiment}.')
     for row in rows:

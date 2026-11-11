@@ -47,3 +47,6 @@ annotations/
 
 # Experiment-specific generated Scholar manifests
 dataset.scholar.*.json
+
+# Local submission receipts
+*.submission.json

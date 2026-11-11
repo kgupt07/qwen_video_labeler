@@ -1,0 +1,109 @@
+[
+  {
+    "id": "P7",
+    "participant": "P7",
+    "video": "videos/P7/video1914949190.mp4",
+    "eaf": "annotations/P7.eaf",
+    "tier": "default",
+    "split": "train",
+    "annotations_complete": true
+  },
+  {
+    "id": "P69",
+    "participant": "P69",
+    "video": "videos/P69/video1950526979.mp4",
+    "eaf": "annotations/P69.eaf",
+    "tier": "default",
+    "split": "train",
+    "annotations_complete": true
+  },
+  {
+    "id": "P6",
+    "participant": "P6",
+    "video": "videos/P6/video1500101215.mp4",
+    "eaf": "annotations/P6.eaf",
+    "tier": "default",
+    "split": "train",
+    "annotations_complete": true
+  },
+  {
+    "id": "P34",
+    "participant": "P34",
+    "video": "videos/P34/video1752911593.mp4",
+    "eaf": "annotations/P34.eaf",
+    "storage": "additions",
+    "tier": "default",
+    "split": "val",
+    "annotations_complete": true
+  },
+  {
+    "id": "P8",
+    "participant": "P8",
+    "video": "videos/P8/video1199632081.mp4",
+    "eaf": "annotations/P8.eaf",
+    "storage": "additions",
+    "tier": "default",
+    "split": "test",
+    "annotations_complete": true
+  },
+  {
+    "id": "P20",
+    "participant": "P20",
+    "video": "videos/P20/video1866450874.mp4",
+    "eaf": "annotations/P20.eaf",
+    "storage": "expanded",
+    "tier": "default",
+    "split": "train",
+    "annotations_complete": true
+  },
+  {
+    "id": "P21",
+    "participant": "P21",
+    "video": "videos/P21/video1630242948.mp4",
+    "eaf": "annotations/P21.eaf",
+    "storage": "expanded",
+    "tier": "default",
+    "split": "train",
+    "annotations_complete": true
+  },
+  {
+    "id": "P24",
+    "participant": "P24",
+    "video": "videos/P24/video1925441528.mp4",
+    "eaf": "annotations/P24.eaf",
+    "storage": "expanded",
+    "tier": "default",
+    "split": "train",
+    "annotations_complete": true
+  },
+  {
+    "id": "P25",
+    "participant": "P25",
+    "video": "videos/P25/video1321022101.mp4",
+    "eaf": "annotations/P25.eaf",
+    "storage": "expanded",
+    "tier": "default",
+    "split": "train",
+    "annotations_complete": true
+  },
+  {
+    "id": "P60",
+    "participant": "P60",
+    "video": "videos/P60/video1802479018.mp4",
+    "eaf": "annotations/P60.eaf",
+    "storage": "expanded",
+    "tier": "default",
+    "split": "train",
+    "annotations_complete": true
+  },
+  {
+    "id": "P65",
+    "participant": "P65",
+    "video": "videos/P65/video1603000611.mp4",
+    "eaf": "annotations/P65.eaf",
+    "storage": "expanded",
+    "tier": "default",
+    "split": "train",
+    "annotations_complete": true
+  }
+]

@@ -211,3 +211,7 @@ pooled duration-based scores. Scratch `runs/rf_participant_holdout` contains
 Use a new run name for repeats. This is an exploratory diagnostic on participants
 already used in development, with only two people per training fold, not a final
 unbiased test or a replacement for training on all training participants.
+
+## Expanded training participants
+
+See [BINARY_EXPANDED.md](BINARY_EXPANDED.md) for six selected additions, upload layout, and extraction/training commands. The original experiment remains available.
