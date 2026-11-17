@@ -1,6 +1,11 @@
 """Slide a window over a long video, score each clip with Qwen2.5-VL, write per-window label probabilities.
 
-Output: <out_dir>/<video_stem>_w{W}_s{S}.windows.jsonl  (one line per window, resumable)
+Optional text context (--context-sec > 0): every window is first described in a sentence or two (what the person
+is doing, what they are looking at). The descriptions of the preceding context-sec seconds are then given to the
+model as text, together with the current clip, when it picks the label. Descriptions are generated from the clip
+alone (never from the context or from earlier labels), so errors do not compound from window to window.
+
+Output: <out_dir>/<video_stem>_w{W}_s{S}[_ctx{C}].windows.jsonl  (one line per window, resumable)
 """
 import argparse
 import json
@@ -14,6 +19,11 @@ from PIL import Image
 from qwen_vl_utils import process_vision_info
 from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
 
+DESCRIBE_PROMPT = (
+    "In one or two short sentences, describe what the person in this clip is doing and what they are looking at. "
+    "Describe only what is visible. Do not guess their intent and do not judge their behavior."
+)
+
 
 def parse_args():
     p = argparse.ArgumentParser()
@@ -25,18 +35,43 @@ def parse_args():
     p.add_argument("--stride-sec", type=float, default=None, help="defaults to window-sec (no overlap)")
     p.add_argument("--sample-fps", type=float, default=2.0)
     p.add_argument("--max-pixels", type=int, default=360 * 420)
+    p.add_argument("--context-sec", type=float, default=0.0,
+                   help="seconds of text history (descriptions of earlier windows) given with each window; 0 = off")
+    p.add_argument("--describe-tokens", type=int, default=60, help="max length of each window description")
     p.add_argument("--max-windows", type=int, default=None, help="only process the first N pending windows (smoke tests)")
     p.add_argument("--min-window-sec", type=float, default=1.0, help="drop trailing windows shorter than this")
     return p.parse_args()
 
 
-def build_prompt(labels):
+def build_prompt(labels, context=""):
     opts = "\n".join(f"{l['id']}: {l['name']} - {l['description']}" for l in labels)
     ids = ", ".join(l["id"] for l in labels)
     return (
         "Watch this video clip and choose the single label that best describes it.\n\n"
         f"{opts}\n\n"
         f"Answer with only one letter ({ids})."
+    )
+
+
+def build_context(history, start, window, k):
+    """Text history for the window starting at `start`: the descriptions of the k previous windows, oldest first.
+
+    history maps a window's end time (rounded to 3 decimals) to its description. The window that ends exactly at
+    `start` is 1 window ago, the one ending at start - window is 2 windows ago, and so on. With overlapping strides,
+    this still picks non-overlapping windows. Windows that are missing are skipped.
+    """
+    lines = []
+    for j in range(k, 0, -1):
+        d = history.get(round(start - (j - 1) * window, 3))
+        if d:
+            lines.append(f"[{j * window:g}s to {(j - 1) * window:g}s ago] {d}")
+    if not lines:
+        return ""
+    return (
+        "Background for reference only: what the person was doing in the preceding clips of this same recording "
+        "(oldest first, from short descriptions of each clip):\n"
+        + "\n".join(lines)
+        + "\n\nNow judge ONLY the current clip (the video in this message). Use the background just to understand the situation."
     )
 
 
@@ -73,23 +108,35 @@ def read_clip(cap, fps, n_frames, start, end, sample_fps):
     return frames
 
 
-@torch.inference_mode()
-def score_clip(model, processor, frames, prompt, sample_fps, max_pixels, letter_ids):
-    messages = [{
-        "role": "user",
-        "content": [
-            {"type": "video", "video": frames, "max_pixels": max_pixels, "fps": sample_fps},
-            {"type": "text", "text": prompt},
-        ],
-    }]
+def _inputs(model, processor, frames, text_before, text_after, sample_fps, max_pixels):
+    content = []
+    if text_before:
+        content.append({"type": "text", "text": text_before})
+    content.append({"type": "video", "video": frames, "max_pixels": max_pixels, "fps": sample_fps})
+    content.append({"type": "text", "text": text_after})
+    messages = [{"role": "user", "content": content}]
     text = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
     image_inputs, video_inputs, video_kwargs = process_vision_info(messages, return_video_kwargs=True)
-    inputs = processor(
+    return processor(
         text=[text], images=image_inputs, videos=video_inputs,
         padding=True, return_tensors="pt", **video_kwargs,
     ).to(model.device)
+
+
+@torch.inference_mode()
+def score_clip(model, processor, frames, prompt, sample_fps, max_pixels, letter_ids, context=""):
+    inputs = _inputs(model, processor, frames, context, prompt, sample_fps, max_pixels)
     logits = model(**inputs).logits[0, -1]
     return torch.softmax(logits[letter_ids].float(), dim=-1).cpu().tolist()
+
+
+@torch.inference_mode()
+def describe_clip(model, processor, frames, sample_fps, max_pixels, max_new_tokens):
+    inputs = _inputs(model, processor, frames, "", DESCRIBE_PROMPT, sample_fps, max_pixels)
+    out = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
+    new_tokens = out[:, inputs.input_ids.shape[1]:]
+    text = processor.batch_decode(new_tokens, skip_special_tokens=True)[0]
+    return " ".join(text.split())
 
 
 def main():
@@ -97,6 +144,7 @@ def main():
     stride = a.stride_sec or a.window_sec
     labels = json.load(open(a.labels))
     ids = [l["id"] for l in labels]
+    k = max(1, int(round(a.context_sec / a.window_sec))) if a.context_sec > 0 else 0   # windows of history
 
     cap = cv2.VideoCapture(a.video)
     fps = cap.get(cv2.CAP_PROP_FPS)
@@ -107,15 +155,19 @@ def main():
     out_dir = Path(a.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = Path(a.video).stem
-    out_path = out_dir / f"{stem}_w{a.window_sec:g}_s{stride:g}.windows.jsonl"
+    ctx_tag = f"_ctx{a.context_sec:g}" if k else ""
+    out_path = out_dir / f"{stem}_w{a.window_sec:g}_s{stride:g}{ctx_tag}.windows.jsonl"
 
-    done = set()
+    done, history = set(), {}   # history: window end time -> description, rebuilt from the file on resume
     if out_path.exists():
         for line in open(out_path):
             r = json.loads(line)
             done.add((r["start"], r["end"]))
+            if r.get("desc"):
+                history[round(r["end"], 3)] = r["desc"]
     todo = [w for w in windows if w not in done]
-    print(f"{stem}: {duration:.1f}s, {len(windows)} windows, {len(done)} done, {len(todo)} to go", flush=True)
+    print(f"{stem}: {duration:.1f}s, {len(windows)} windows, {len(done)} done, {len(todo)} to go"
+          + (f", text context = previous {k} windows" if k else ""), flush=True)
     if a.max_windows:
         todo = todo[: a.max_windows]
     if not todo:
@@ -135,17 +187,26 @@ def main():
     prompt = build_prompt(labels)
 
     with open(out_path, "a") as f:
-        for n, (s, e) in enumerate(todo):
+        for n, (s, e) in enumerate(todo):   # todo is in time order, which the context relies on
             frames = read_clip(cap, fps, n_frames, s, e, a.sample_fps)
             if not frames:
                 print(f"no frames for {s}-{e}, skipping", flush=True)
                 continue
-            probs = score_clip(model, processor, frames, prompt, a.sample_fps, a.max_pixels, letter_ids)
-            rec = {"start": s, "end": e, "probs": dict(zip(ids, probs)), "pred": ids[int(np.argmax(probs))]}
+            rec = {"start": s, "end": e}
+            context = ""
+            if k:
+                context = build_context(history, s, a.window_sec, k)
+                desc = describe_clip(model, processor, frames, a.sample_fps, a.max_pixels, a.describe_tokens)
+                history[round(e, 3)] = desc
+                rec["desc"] = desc
+                rec["context"] = context
+            probs = score_clip(model, processor, frames, prompt, a.sample_fps, a.max_pixels, letter_ids, context)
+            rec.update({"probs": dict(zip(ids, probs)), "pred": ids[int(np.argmax(probs))]})
             f.write(json.dumps(rec) + "\n")
             f.flush()
             if n % 20 == 0:
-                print(f"[{n + 1}/{len(todo)}] {s:.0f}-{e:.0f}s -> {rec['pred']} {max(probs):.2f}", flush=True)
+                extra = f" | {rec['desc'][:80]}" if k else ""
+                print(f"[{n + 1}/{len(todo)}] {s:.0f}-{e:.0f}s -> {rec['pred']} {max(probs):.2f}{extra}", flush=True)
 
 
 if __name__ == "__main__":

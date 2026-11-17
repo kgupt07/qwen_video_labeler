@@ -13,17 +13,21 @@
 VIDEO=$1
 NWIN=${2:-10}
 WINDOW=${3:-10}
+LABELS=${LABELS:-labels.json}    # e.g. LABELS=labels_binary.json
+CTX=${CTX:-0}                    # e.g. CTX=120 to test the text history
+SUFFIX=""
+if [ "$CTX" != "0" ]; then SUFFIX="_ctx$CTX"; fi
 
 mkdir -p logs outputs_test
 # module load python                            # match what you used to create the venv
-source /scratch/scholar/gupt1131/qwen_ws/bin/activate        # fill in: your venv location
+source /scratch/scholar/gupt1131/qwen_ws/bin/activate
 export HF_HOME=/scratch/scholar/gupt1131/hf_cache
 export HF_HUB_OFFLINE=1
 
 nvidia-smi
 python -c "import torch; print('cuda available:', torch.cuda.is_available())"
 
-time python label_video.py --video "$VIDEO" --window-sec "$WINDOW" --max-windows "$NWIN" --out-dir outputs_test
-echo "--- first results ---"
-head -n 5 outputs_test/*_w${WINDOW}_s${WINDOW}.windows.jsonl
+time python label_video.py --video "$VIDEO" --window-sec "$WINDOW" --max-windows "$NWIN" --labels "$LABELS" --context-sec "$CTX" --out-dir outputs_test
+echo "--- results ---"
+tail -n 3 outputs_test/*_w${WINDOW}_s${WINDOW}${SUFFIX}.windows.jsonl
 
