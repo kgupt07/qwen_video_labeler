@@ -1,0 +1,12 @@
+[
+  {
+    "id": "A",
+    "name": "On task",
+    "description": "The person is working on the study task: reading, writing, typing, or looking at the task material or the task screen (laptop, tablet or similar device)."
+  },
+  {
+    "id": "B",
+    "name": "Off task",
+    "description": "The person is not working on the task: taking a break, using a phone or another unrelated device or website, talking to someone, eating or drinking, looking away from the task, or otherwise distracted."
+  }
+]

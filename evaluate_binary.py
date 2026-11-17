@@ -1,0 +1,204 @@
+"""On-task vs off-task evaluation of model window labels against human ELAN (.eaf) annotations.
+
+Ground truth: any annotated interval is OFF_TASK, all unannotated time is ON_TASK. A model window [start, end)
+is OFF_TASK if annotated time covers at least half of it (a tie counts as OFF_TASK), otherwise ON_TASK.
+The model's ids are mapped A -> ON_TASK, B -> OFF_TASK (see labels_binary.json).
+
+usage:
+  python evaluate_binary.py --pair P07 P07/P7.eaf outputs_binary/p07-video..._w10_s10.windows.jsonl \
+                            --pair P69 P69/P69.eaf outputs_binary/p69-video..._w10_s10.windows.jsonl
+"""
+import argparse
+import json
+import re
+import xml.etree.ElementTree as ET
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+LABELS = ["ON_TASK", "OFF_TASK"]
+MODEL_TO_CLASS = {"A": "ON_TASK", "B": "OFF_TASK"}        # must match ids in labels_binary.json
+OFF_ID = "B"                                               # model id whose probability = P(off task)
+SUBTYPES = ["B0", "D0", "D1", "OTHER"]
+
+
+def parse_args():
+    p = argparse.ArgumentParser()
+    p.add_argument("--pair", nargs=3, action="append", required=True, metavar=("NAME", "EAF", "WINDOWS_JSONL"))
+    p.add_argument("--tier", default=None, help="only use this ELAN tier (default: all tiers pooled)")
+    p.add_argument("--eaf-offset-sec", type=float, default=0.0,
+                   help="added to every annotation time, if the .eaf and video timelines are offset")
+    p.add_argument("--purity", type=float, default=0.8,
+                   help="a window is 'pure' if one class covers at least this fraction of it")
+    p.add_argument("--out-dir", default="eval_binary_out")
+    return p.parse_args()
+
+
+def load_eaf(path, tier, offset):
+    root = ET.parse(path).getroot()
+    slots = {t.get("TIME_SLOT_ID"): int(t.get("TIME_VALUE"))
+             for t in root.iter("TIME_SLOT") if t.get("TIME_VALUE") is not None}
+    rows, values, tiers, empty = [], Counter(), Counter(), 0
+    for t in root.iter("TIER"):
+        tid = t.get("TIER_ID")
+        if tier and tid != tier:
+            continue
+        for ann in t.iter("ALIGNABLE_ANNOTATION"):
+            s, e = slots.get(ann.get("TIME_SLOT_REF1")), slots.get(ann.get("TIME_SLOT_REF2"))
+            if s is None or e is None:
+                continue
+            raw = (ann.findtext("ANNOTATION_VALUE") or "").strip()
+            if not raw:
+                empty += 1
+                continue
+            m = re.match(r"\s*([BD]\d)(?!\d)", raw.upper())
+            sub = m.group(1) if m and m.group(1) in SUBTYPES else "OTHER"
+            tiers[tid] += 1
+            values[raw] += 1
+            rows.append((s / 1000 + offset, e / 1000 + offset, sub))
+    return rows, values, tiers, empty
+
+
+def union_len(ivs, a, b):
+    segs = sorted((max(s, a), min(e, b)) for s, e in ivs if e > a and s < b)
+    total, cs, ce = 0.0, None, None
+    for s, e in segs:
+        if ce is None or s > ce:
+            if ce is not None:
+                total += ce - cs
+            cs, ce = s, e
+        else:
+            ce = max(ce, e)
+    if ce is not None:
+        total += ce - cs
+    return total
+
+
+def join_windows(name, rows, jsonl_path):
+    all_iv = [(s, e) for s, e, _ in rows]
+    by_sub = {k: [(s, e) for s, e, sub in rows if sub == k] for k in SUBTYPES}
+    recs = {}
+    for line in open(jsonl_path):
+        r = json.loads(line)
+        recs[r["start"]] = r                      # dedupe on start time
+    out = []
+    for start in sorted(recs):
+        r = recs[start]
+        a, b = r["start"], r["end"]
+        off = union_len(all_iv, a, b)
+        on = max(0.0, (b - a) - off)
+        sub_cov = {k: union_len(by_sub[k], a, b) for k in SUBTYPES}
+        out.append({"participant": name, "start": a, "end": b, "dur": b - a,
+                    "off_sec": off, "on_sec": on,
+                    "true": "OFF_TASK" if off >= on else "ON_TASK",
+                    "purity": max(on, off) / (b - a),
+                    "subtype": max(SUBTYPES, key=lambda k: sub_cov[k]) if off > 0 else "",
+                    "pred": MODEL_TO_CLASS[r["pred"]],
+                    "p_off": (r.get("probs") or {}).get(OFF_ID, np.nan)})
+    return pd.DataFrame(out)
+
+
+def metrics(y_true, y_pred):
+    cm = (pd.crosstab(pd.Series(list(y_true), name="true"), pd.Series(list(y_pred), name="pred"))
+          .reindex(index=LABELS, columns=LABELS, fill_value=0))
+    tp = pd.Series({l: cm.loc[l, l] for l in LABELS}, dtype=float)
+    fp, fn = cm.sum(axis=0) - tp, cm.sum(axis=1) - tp
+    prec = tp / (tp + fp).replace(0, np.nan)
+    rec = tp / (tp + fn).replace(0, np.nan)
+    f1 = 2 * prec * rec / (prec + rec)
+    n = cm.values.sum()
+    acc = tp.sum() / n
+    pe = (cm.sum(axis=1) * cm.sum(axis=0)).sum() / n**2
+    kappa = (acc - pe) / (1 - pe) if pe < 1 else float("nan")
+    report = pd.DataFrame({"precision": prec, "recall": rec, "f1": f1, "support": cm.sum(axis=1)})
+    return cm, report.round(3), acc, f1.mean(), kappa
+
+
+def summary(title, d, out, extras=False):
+    out.append(f"\n{'=' * 8} {title}  ({len(d)} windows) {'=' * 8}")
+    cm, report, acc, macro, kappa = metrics(d.true, d.pred)
+    base = d.true.value_counts(normalize=True).max()
+    out += ["confusion matrix (rows = human, cols = model):", cm.to_string(), "", report.to_string(), "",
+            f"accuracy {acc:.3f}   (always-predict-most-common baseline {base:.3f})",
+            f"macro-F1 {macro:.3f}   Cohen's kappa {kappa:.3f}"]
+    t = pd.DataFrame({"human_min": [d.on_sec.sum() / 60, d.off_sec.sum() / 60],
+                      "model_min": [d.loc[d.pred == l, "dur"].sum() / 60 for l in LABELS]}, index=LABELS)
+    t["diff_min"] = t.model_min - t.human_min
+    out += ["", "total time (human uses exact covered seconds, model uses whole windows):", t.round(1).to_string()]
+    if extras:
+        off = d[d.true == "OFF_TASK"]
+        if len(off):
+            r = off.groupby("subtype").apply(
+                lambda g: pd.Series({"windows": len(g), "model_caught": (g.pred == "OFF_TASK").mean()}))
+            out += ["", "off-task windows by dominant human code, and how often the model said OFF_TASK:",
+                    r.round(3).to_string()]
+        if d.p_off.notna().all():
+            rows = []
+            for th in np.arange(0.1, 0.91, 0.1):
+                pr = np.where(d.p_off >= th, "OFF_TASK", "ON_TASK")
+                tp = ((pr == "OFF_TASK") & (d.true == "OFF_TASK")).sum()
+                fp = ((pr == "OFF_TASK") & (d.true == "ON_TASK")).sum()
+                fn = ((pr == "ON_TASK") & (d.true == "OFF_TASK")).sum()
+                p_ = tp / (tp + fp) if tp + fp else np.nan
+                r_ = tp / (tp + fn) if tp + fn else np.nan
+                rows.append({"threshold": round(th, 1), "precision": p_, "recall": r_,
+                             "f1": 2 * p_ * r_ / (p_ + r_) if p_ == p_ and r_ == r_ and p_ + r_ else np.nan})
+            out += ["", "OFF_TASK precision/recall if you call a window off-task when P(off) >= threshold "
+                        "(argmax is roughly 0.5):", pd.DataFrame(rows).round(3).to_string(index=False)]
+    return cm
+
+
+def main():
+    a = parse_args()
+    out, frames = [], []
+    for name, eaf, jsonl in a.pair:
+        rows, values, tiers, empty = load_eaf(eaf, a.tier, a.eaf_offset_sec)
+        out.append(f"{name}: {len(rows)} annotations (all counted as OFF_TASK) from tiers {dict(tiers)}")
+        out.append(f"  annotation values seen: {dict(values)}")
+        if len(tiers) > 1:
+            out.append(f"  WARNING: several tiers pooled ({list(tiers)}); use --tier to pick one")
+        if empty:
+            out.append(f"  WARNING: {empty} annotations had empty text and were skipped")
+        if not rows:
+            out.append("  WARNING: no usable annotations found")
+        frames.append(join_windows(name, rows, jsonl))
+    data = pd.concat(frames, ignore_index=True)
+
+    Path(a.out_dir).mkdir(exist_ok=True)
+    data.to_csv(Path(a.out_dir) / "windows_joined.csv", index=False)
+
+    cm = summary("ALL PARTICIPANTS", data, out, extras=True)
+    for name, d in data.groupby("participant"):
+        summary(name, d, out)
+    pure = data[data.purity >= a.purity]
+    if len(pure):
+        summary(f"PURE WINDOWS ONLY (one class covers >= {a.purity:.0%})", pure, out)
+
+    text = "\n".join(out)
+    (Path(a.out_dir) / "metrics.txt").write_text(text)
+    print(text)
+
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        norm = cm.div(cm.sum(axis=1).replace(0, np.nan), axis=0).fillna(0)
+        fig, ax = plt.subplots(figsize=(4.5, 4))
+        ax.imshow(norm.values, cmap="Blues", vmin=0, vmax=1)
+        ax.set_xticks(range(2)); ax.set_xticklabels(LABELS)
+        ax.set_yticks(range(2)); ax.set_yticklabels(LABELS)
+        ax.set_xlabel("model"); ax.set_ylabel("human"); ax.set_title("On vs off task (row-normalised, counts shown)")
+        for i in range(2):
+            for j in range(2):
+                ax.text(j, i, int(cm.iloc[i, j]), ha="center", va="center",
+                        color="white" if norm.iloc[i, j] > 0.5 else "black")
+        fig.tight_layout()
+        fig.savefig(Path(a.out_dir) / "confusion_matrix.png", dpi=200)
+    except ImportError:
+        print("\n(matplotlib not installed: skipped confusion_matrix.png)")
+
+
+if __name__ == "__main__":
+    main()

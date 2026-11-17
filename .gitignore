@@ -3,6 +3,7 @@ logs/
 outputs*/
 *.out
 *.err
+eval_*
 
 # model weights and caches
 hf_cache/

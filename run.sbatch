@@ -14,14 +14,17 @@
 VIDEO=$1
 WINDOW=${2:-10}
 STRIDE=${3:-$WINDOW}
+OUT=${OUT:-outputs}              # override with: OUT=outputs_binary sbatch ...
+LABELS=${LABELS:-labels.json}    # override with: LABELS=labels_binary.json sbatch ...
 
-mkdir -p logs outputs
+set -e                                          # stop if any step fails, so aggregate never runs on stale files
+mkdir -p logs "$OUT"
 # module load python                            # if your venv needs it; match what you used to create the venv
-# source /path/to/your/venv/bin/activate        # fill in: your venv location
+source /scratch/scholar/gupt1131/qwen_ws/bin/activate
 export HF_HOME=/scratch/scholar/gupt1131/hf_cache
 export HF_HUB_OFFLINE=1                         # compute nodes often have no internet; pre-download on the login node
 
-python label_video.py --video "$VIDEO" --window-sec "$WINDOW" --stride-sec "$STRIDE" --out-dir outputs
-python aggregate.py --windows "outputs/$(basename "${VIDEO%.*}")_w${WINDOW}_s${STRIDE}.windows.jsonl" \
+python label_video.py --video "$VIDEO" --window-sec "$WINDOW" --stride-sec "$STRIDE" --labels "$LABELS" --out-dir "$OUT"
+python aggregate.py --windows "$OUT/$(basename "${VIDEO%.*}")_w${WINDOW}_s${STRIDE}.windows.jsonl" --labels "$LABELS" \
     --smooth-sec 3 --min-segment-sec 5
 
