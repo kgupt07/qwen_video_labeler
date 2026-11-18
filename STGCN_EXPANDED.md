@@ -64,7 +64,7 @@ the same version. Configuration verifies all fourteen video/EAF pairs. Submissio
 checks existing cache provenance and extraction settings, submits CPU extraction
 only for missing caches, then one GPU training/evaluation job with an `afterok`
 dependency on all new extractions. It requests 4 CPUs/16 GB/4 hours per extraction
-and one GPU/4 CPUs/32 GB/8 hours for training/evaluation; actual runtime is not yet
+and one GPU/4 CPUs/32 GB/4 hours for training/evaluation; actual runtime is not yet
 benchmarked on this larger dataset.
 
 Each submission saves a separate manifest and settings under
@@ -78,6 +78,14 @@ and queue before retrying; some jobs may already be running. Failed extraction
 prevents dependent training. Stale caches cause a pre-submission error rather than
 automatic replacement. Do not resubmit a run just because Slurm shows `Dependency`
 or `AssocMaxJobsLimit`.
+
+If extraction jobs were submitted but training was rejected with
+`AssocMaxWallDurationPerJobLimit`, do not rerun the submitter. The original eight-hour
+GPU request was rejected on Scholar; the script now requests four hours. Submit only
+the GPU script, retaining all original extraction IDs in an `afterok` dependency and
+the original run name/settings path from the receipt. Record the returned training
+job ID alongside the partial-submission receipt. An accepted time request is not a
+guarantee the full training/evaluation run will finish within that allocation.
 
 ## Fixed experiment settings and outputs
 
