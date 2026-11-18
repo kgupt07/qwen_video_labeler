@@ -12,4 +12,4 @@ set -euo pipefail
 # Usage: sbatch run_extract.sbatch P7
 cd "${SLURM_SUBMIT_DIR:?Submit using sbatch from the Home project folder}"
 RECORDING=${1:?Provide a recording id from the active manifest, e.g. P34}
-.venv-mediapipe/bin/python scholar_run.py extract --recording "$RECORDING"
+.venv-mediapipe/bin/python scholar_run.py --settings "${2:-scholar_paths.json}" extract --recording "$RECORDING"

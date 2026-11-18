@@ -9,6 +9,7 @@ import sys
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--settings', help='Frozen settings file for a submitted experiment')
     sub = p.add_subparsers(dest='command', required=True)
     extraction = sub.add_parser('extract')
     extraction.add_argument('--recording', required=True, help='Recording id from the active manifest, e.g. P34')
@@ -17,7 +18,7 @@ def main():
     training.add_argument('--device', default='cuda', choices=['cuda', 'cpu'])
     a = p.parse_args()
     project = Path(__file__).resolve().parent
-    settings = project / 'scholar_paths.json'
+    settings = Path(a.settings).resolve() if a.settings else project / 'scholar_paths.json'
     if not settings.is_file():
         p.error('Run python configure_scholar.py first.')
     config = json.loads(settings.read_text())

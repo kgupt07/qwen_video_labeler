@@ -113,3 +113,7 @@ Files are named `<video>_w{W}_s{S}.*`, so runs with different settings don't ove
 - **Version sensitivity.** `qwen-vl-utils` and `transformers` APIs for video inputs have changed between releases. If `process_vision_info` or the processor call errors, check the installed versions against the model card.
 - Weights are loaded in bf16 (~16 GB). On a GPU with less than 24 GB, consider 4-bit loading.
 
+
+## Expanded binary MediaPipe + ST-GCN
+
+See [STGCN_EXPANDED.md](STGCN_EXPANDED.md) for the 9-train / 2-validation / 3-test experiment, new data upload, Scholar submission, and evaluation outputs.
