@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from aggregate import build_timeline
 from spans import DEFAULT_SPANS, hms, load_spans
 
 LABELS = ["ON_TASK", "OFF_TASK"]
@@ -37,6 +38,10 @@ def parse_args():
     p.add_argument("--spans", default=DEFAULT_SPANS,
                    help="study-task spans (task_spans.csv); only windows inside a participant's span are scored")
     p.add_argument("--whole-video", action="store_true", help="ignore the span file and score every window")
+    p.add_argument("--per-second", action="store_true",
+                   help="also score on a 1 s timeline: each second gets the mean probability of the windows covering "
+                        "it (aggregate.py's build_timeline, no smoothing) and is compared with the human label for "
+                        "that second. Same ground truth for every window size and stride.")
     p.add_argument("--out-dir", default="eval_binary_out")
     return p.parse_args()
 
@@ -123,6 +128,50 @@ def restrict_to_span(name, recs, spans_by_p, whole, out):
     return kept
 
 
+def per_second(name, rows, jsonl_path, spans_by_p, whole):
+    """One row per second covered by a scored window. The model's label for a second is the argmax of the mean
+    window probabilities over it; with non-overlapping windows that is just the label of the window holding it.
+    A second is OFF_TASK for the human if annotations cover at least half of it."""
+    recs = {}
+    for line in open(jsonl_path):
+        r = json.loads(line)
+        recs[r["start"]] = r
+    wins = list(restrict_to_span(name, recs, spans_by_p, whole, []).values())
+    if not wins:
+        return pd.DataFrame()
+    ids = list(MODEL_TO_CLASS)
+    P, b0 = build_timeline(wins, ids, 1.0)
+    covered = P.sum(axis=1) > 0                  # build_timeline leaves bins no window covered at all-zero
+    all_iv = [(s, e) for s, e, _ in rows]
+    out = []
+    for i in np.flatnonzero(covered):
+        t = b0 + i
+        off = union_len(all_iv, t, t + 1)
+        out.append({"participant": name, "sec": t,
+                    "true": "OFF_TASK" if off >= 0.5 else "ON_TASK",
+                    "pred": MODEL_TO_CLASS[ids[int(P[i].argmax())]],
+                    "p_off": P[i, ids.index(OFF_ID)]})
+    return pd.DataFrame(out)
+
+
+def per_second_summary(sec, out):
+    out.append(f"\n{'=' * 8} PER-SECOND TIMELINE  ({len(sec)} seconds) {'=' * 8}")
+    out.append("each second takes the mean probability of the windows covering it; human label = annotation covers "
+               ">= half the second")
+    rows = []
+    for name, d in [("ALL", sec)] + list(sec.groupby("participant")):
+        cm, report, acc, macro, kappa = metrics(d.true, d.pred)
+        rows.append({"participant": name, "seconds": len(d),
+                     "off_recall": report.loc["OFF_TASK", "recall"],
+                     "off_precision": report.loc["OFF_TASK", "precision"],
+                     "off_f1": report.loc["OFF_TASK", "f1"], "kappa": round(kappa, 3), "accuracy": round(acc, 3),
+                     "human_off_min": round((d.true == "OFF_TASK").sum() / 60, 1),
+                     "model_off_min": round((d.pred == "OFF_TASK").sum() / 60, 1)})
+        if name == "ALL":
+            out += ["confusion matrix in seconds (rows = human, cols = model):", cm.to_string(), ""]
+    out.append(pd.DataFrame(rows).to_string(index=False))
+
+
 def metrics(y_true, y_pred):
     cm = (pd.crosstab(pd.Series(list(y_true), name="true"), pd.Series(list(y_pred), name="pred"))
           .reindex(index=LABELS, columns=LABELS, fill_value=0))
@@ -175,7 +224,7 @@ def summary(title, d, out, extras=False):
 
 def main():
     a = parse_args()
-    out, frames = [], []
+    out, frames, sec_frames = [], [], []
     spans_by_p = {} if a.whole_video else load_spans(a.spans)[0]
     for name, eaf, jsonl in a.pair:
         rows, values, tiers, empty = load_eaf(eaf, a.tier, a.eaf_offset_sec)
@@ -188,6 +237,8 @@ def main():
         if not rows:
             out.append("  WARNING: no usable annotations found")
         frames.append(join_windows(name, rows, jsonl, spans_by_p, a.whole_video, out))
+        if a.per_second:
+            sec_frames.append(per_second(name, rows, jsonl, spans_by_p, a.whole_video))
     data = pd.concat(frames, ignore_index=True)
 
     Path(a.out_dir).mkdir(exist_ok=True)
@@ -199,6 +250,10 @@ def main():
     pure = data[data.purity >= a.purity]
     if len(pure):
         summary(f"PURE WINDOWS ONLY (one class covers >= {a.purity:.0%})", pure, out)
+    if a.per_second:
+        sec = pd.concat(sec_frames, ignore_index=True)
+        sec.to_csv(Path(a.out_dir) / "seconds_joined.csv", index=False)
+        per_second_summary(sec, out)
 
     text = "\n".join(out)
     (Path(a.out_dir) / "metrics.txt").write_text(text)

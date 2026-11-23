@@ -12,8 +12,8 @@ human .eaf ──► evaluate_binary.py ◄───────┘      per-win
 ```
 
 > **Status**
-> - `label_video.py` has run on Scholar with 10 s windows. 20 s and 30 s windows ran out of GPU memory immediately (see [approach.md](approach.md)).
-> - The text-context mode (`--context-sec`) has had its window, history and resume logic tested with the model calls stubbed out.
+> - `label_video.py` has run on Scholar with 10, 20 and 30 s windows. 20 s and 30 s windows ran out of memory on the 16 GB V100s, so they now run on A40 or A30 GPUs (see `submit_binary.sh`).
+> - Text-context mode (`--context-sec`) is running on the real model for the first time (20 s windows, 2 minutes of context, validation set). See [Results so far](#results-so-far).
 
 ## Layout
 
@@ -157,6 +157,46 @@ Each report is shown for all participants pooled, per participant, and for "pure
 
 How the pipeline got to its current form (labels, scoring, window sizes, scaling from one video to three) is written up in [approach.md](approach.md).
 
+## Results so far
+
+All runs use the binary labels (on task vs off task). In this section, "off-task F1" balances catching real breaks against false alarms, and kappa is agreement with the human coders after correcting for chance (0 = chance, 1 = perfect).
+
+### What we tried
+
+| Date | Split | What changed | Main finding |
+|---|---|---|---|
+| Nov 16–17 | testing (P06, P07, P69), whole video | 10 s windows, with and without overlap (5 s stride) | Weak: kappa about 0.1, accuracy 74%, below the always-say-on-task baseline (93%). Overlap didn't help. |
+| Nov 22 | validation (P34, P48, P61), study-task span only | 10, 20 and 30 s windows, no overlap | Window size barely matters. Kappa 0.22, 0.23 and 0.20. |
+| Nov 22 | validation, task span | 20 s windows at 20, 15, 10 and 5 s strides (0–75% overlap) | Overlap doesn't help. Every stride lands at kappa 0.22–0.23. A 5 s stride costs 4 times the GPU time for nothing. |
+| Nov 23 | validation, task span | 20 s windows, no overlap, 2 minutes of text context (`CTX=120`) | Running. Results go to `eval_binary_validation_w20_ctx120_persec/`. |
+
+Limiting labeling and scoring to the study-task span (`task_spans.csv`) came in between the two splits. The testing and validation numbers are therefore not directly comparable.
+
+### Validation results (per-second scoring)
+
+Every second of the three task spans (21,900 s in total) is scored, so every run below covers the same time. Human coders marked about 22 minutes as off task.
+
+| Window / stride | Accuracy | Off-task caught | Off-task flags that were right | Off-task F1 | Kappa | Model's off-task minutes |
+|---|---|---|---|---|---|---|
+| 10 s / 10 s | 84% | 55% | 20% | 0.29 | 0.22 | 61 |
+| 20 s / 20 s | 84% | 60% | 20% | 0.30 | 0.23 | 64 |
+| 20 s / 15 s | 83% | 57% | 19% | 0.29 | 0.22 | 66 |
+| 20 s / 10 s | 84% | 57% | 20% | 0.30 | 0.23 | 62 |
+| 20 s / 5 s | 83% | 57% | 19% | 0.29 | 0.22 | 64 |
+| 30 s / 30 s | 82% | 56% | 18% | 0.27 | 0.20 | 68 |
+| 20 s / 20 s + context | running | | | | | |
+
+### Takeaways
+
+- **The model calls about 3 times too much off-task time** (60–68 minutes against 22). It catches a bit over half of the real breaks, but only about 1 in 5 of its off-task flags is right.
+- **The participant matters more than the settings.**
+  - P61: the model catches 80–90% of breaks.
+  - P34: the best agreement with the coders (kappa about 0.35).
+  - P48: close to chance in every run (kappa about 0.05).
+- **Window size and overlap are not worth tuning further.** 20 s with no overlap is the default from here on.
+- **Raising the off-task cutoff helps more than any setting so far.** Calling a window off task only when the model is about 70% sure, instead of 50%, raises off-task F1 from about 0.27 to about 0.35. You can do this after the fact from the threshold table in `metrics.txt`, without rerunning the model.
+- **Next ideas:** text context (running), a stricter off-task cutoff, and looking at what P48's false alarms actually show.
+
 ## Usage
 
 Run everything from the repo directory (paths in the scripts are relative). `run.sbatch` takes the video, a window length and an optional stride, and reads three optional environment variables:
@@ -206,6 +246,8 @@ python evaluate_binary.py \
 ```
 
 Results go to the `--out-dir`: `metrics.txt`, `windows_joined.csv` (one row per window with the human label, model label and purity) and `confusion_matrix.png`. Read the warnings at the top of the output: they list the annotation values and tiers found, and any pooled tiers (use `--tier` to pick one). If the `.eaf` and video timelines are offset, `--eaf-offset-sec` shifts the human times. Only windows inside the participant's span in `task_spans.csv` are scored (`--spans` picks another file, `--whole-video` scores every window).
+
+`--per-second` also scores a 1 s timeline: each second gets the average probability of the windows covering it, and it counts as off task in the human labels when an annotation covers at least half of it. Use it to compare runs with different window sizes or strides fairly, since every run is then scored on the same seconds. It adds a `PER-SECOND TIMELINE` section to `metrics.txt` and writes `seconds_joined.csv`.
 
 ### Parameters
 
