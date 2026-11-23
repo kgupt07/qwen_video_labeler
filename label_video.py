@@ -5,7 +5,12 @@ is doing, what they are looking at). The descriptions of the preceding context-s
 model as text, together with the current clip, when it picks the label. Descriptions are generated from the clip
 alone (never from the context or from earlier labels), so errors do not compound from window to window.
 
-Output: <out_dir>/<video_stem>_w{W}_s{S}[_ctx{C}].windows.jsonl  (one line per window, resumable)
+Only the study task is labeled: the span for the video in task_spans.csv (see spans.py). --whole-video labels the
+full recording; a video with no row there is labeled whole, with a warning. Window times are always on the full
+video timeline, so they line up with the .eaf annotations.
+
+Output: <out_dir>/<video_stem>_w{W}_s{S}[_ctx{C}][_task].windows.jsonl  (one line per window, resumable;
+_task marks a span-restricted run, so it never shares a file with a whole-video run)
 """
 import argparse
 import json
@@ -18,6 +23,8 @@ import torch
 from PIL import Image
 from qwen_vl_utils import process_vision_info
 from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
+
+from spans import DEFAULT_SPANS, TASK_TAG, hms, span_for_video
 
 DESCRIBE_PROMPT = (
     "In one or two short sentences, describe what the person in this clip is doing and what they are looking at. "
@@ -40,6 +47,8 @@ def parse_args():
     p.add_argument("--describe-tokens", type=int, default=60, help="max length of each window description")
     p.add_argument("--max-windows", type=int, default=None, help="only process the first N pending windows (smoke tests)")
     p.add_argument("--min-window-sec", type=float, default=1.0, help="drop trailing windows shorter than this")
+    p.add_argument("--spans", default=DEFAULT_SPANS, help="study-task spans per video (participant,video,start,end)")
+    p.add_argument("--whole-video", action="store_true", help="ignore the span file and label the whole video")
     return p.parse_args()
 
 
@@ -75,11 +84,11 @@ def build_context(history, start, window, k):
     )
 
 
-def make_windows(duration, window, stride, min_window):
-    starts = np.arange(0.0, duration, stride)
+def make_windows(t0, t1, window, stride, min_window):
+    starts = np.arange(t0, t1, stride)
     wins = []
     for s in starts:
-        e = min(s + window, duration)
+        e = min(s + window, t1)
         if e - s >= min_window:
             wins.append((round(float(s), 3), round(float(e), 3)))
     return wins
@@ -150,13 +159,26 @@ def main():
     fps = cap.get(cv2.CAP_PROP_FPS)
     n_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     duration = n_frames / fps
-    windows = make_windows(duration, a.window_sec, stride, a.min_window_sec)
+    stem = Path(a.video).stem
+    span = None if a.whole_video else span_for_video(stem, a.spans)
+    if span is None:
+        t0, t1, task_tag = 0.0, duration, ""
+        if not a.whole_video:
+            print(f"WARNING: no entry for {stem} in {a.spans}; labeling the whole video", flush=True)
+    else:
+        t0, t1, task_tag = span[0], span[1], TASK_TAG
+        if t0 >= duration:
+            raise SystemExit(f"task span for {stem} starts at {hms(t0)}, after the video ends ({hms(duration)})")
+        if t1 > duration:
+            print(f"WARNING: task span for {stem} ends at {hms(t1)}, after the video ends; clipped to {hms(duration)}",
+                  flush=True)
+            t1 = duration
+    windows = make_windows(t0, t1, a.window_sec, stride, a.min_window_sec)
 
     out_dir = Path(a.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    stem = Path(a.video).stem
     ctx_tag = f"_ctx{a.context_sec:g}" if k else ""
-    out_path = out_dir / f"{stem}_w{a.window_sec:g}_s{stride:g}{ctx_tag}.windows.jsonl"
+    out_path = out_dir / f"{stem}_w{a.window_sec:g}_s{stride:g}{ctx_tag}{task_tag}.windows.jsonl"
 
     done, history = set(), {}   # history: window end time -> description, rebuilt from the file on resume
     if out_path.exists():
@@ -166,7 +188,7 @@ def main():
             if r.get("desc"):
                 history[round(r["end"], 3)] = r["desc"]
     todo = [w for w in windows if w not in done]
-    print(f"{stem}: {duration:.1f}s, {len(windows)} windows, {len(done)} done, {len(todo)} to go"
+    print(f"{stem}: {duration:.1f}s, labeling {hms(t0)}-{hms(t1)}{' (task span)' if span else ' (whole video)'}, {len(windows)} windows, {len(done)} done, {len(todo)} to go"
           + (f", text context = previous {k} windows" if k else ""), flush=True)
     if a.max_windows:
         todo = todo[: a.max_windows]

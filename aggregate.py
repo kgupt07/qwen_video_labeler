@@ -24,14 +24,17 @@ def parse_args():
 
 
 def build_timeline(wins, ids, bin_sec):
-    n = math.ceil(max(w["end"] for w in wins) / bin_sec)
+    """Per-bin mean probabilities. The timeline starts at the first window (a task-span run starts after 0),
+    so unlabeled lead-in time does not become a segment. Returns (P, offset_bins)."""
+    b0 = int(min(w["start"] for w in wins) // bin_sec)
+    n = math.ceil(max(w["end"] for w in wins) / bin_sec) - b0
     acc, cnt = np.zeros((n, len(ids))), np.zeros(n)
     for w in wins:
-        i0, i1 = int(w["start"] // bin_sec), min(math.ceil(w["end"] / bin_sec), n)
+        i0, i1 = int(w["start"] // bin_sec) - b0, min(math.ceil(w["end"] / bin_sec) - b0, n)
         acc[i0:i1] += [w["probs"][i] for i in ids]
         cnt[i0:i1] += 1
     cnt[cnt == 0] = 1  # bins no window covered stay all-zero
-    return acc / cnt[:, None]
+    return acc / cnt[:, None], b0
 
 
 def smooth(P, k):
@@ -81,16 +84,18 @@ def main():
     ids, names = [l["id"] for l in labels], {l["id"]: l["name"] for l in labels}
     wins = [json.loads(l) for l in open(a.windows)]
 
-    P = smooth(build_timeline(wins, ids, a.bin_sec), max(1, round(a.smooth_sec / a.bin_sec)))
+    P, b0 = build_timeline(wins, ids, a.bin_sec)
+    P = smooth(P, max(1, round(a.smooth_sec / a.bin_sec)))
     segs = to_segments(P)
     if a.min_segment_sec > 0:
         segs = absorb_short(segs, P, math.ceil(a.min_segment_sec / a.bin_sec))
 
     rows = []
     for l, s, e in segs:
+        t0, t1 = (s + b0) * a.bin_sec, (e + b0) * a.bin_sec   # back on the video timeline
         rows.append({
-            "start_sec": s * a.bin_sec, "end_sec": e * a.bin_sec,
-            "start": hms(s * a.bin_sec), "end": hms(e * a.bin_sec),
+            "start_sec": t0, "end_sec": t1,
+            "start": hms(t0), "end": hms(t1),
             "label_id": ids[l], "label": names[ids[l]],
             "mean_prob": round(float(P[s:e, l].mean()), 4),
         })

@@ -28,6 +28,8 @@ qwen_video_labeler/
 ├── submit_binary.sh     # submits 10/20/30 s binary runs for all videos + an eval job per window size
 ├── labels.json          # 4-label set
 ├── labels_binary.json   # on/off task set
+├── task_spans.csv       # study-task start/end per video; only this span is labeled and scored
+├── spans.py             # reads task_spans.csv (used by label_video.py, evaluate*.py and the shell scripts)
 ├── logs/                # Slurm output (create manually, gitignored)
 ├── outputs*/            # results (gitignored)
 └── eval_*/              # evaluation results (gitignored)
@@ -40,7 +42,10 @@ Large things live outside the repo (paths are examples):
 ├── qwen_ws/             # virtualenv
 ├── hf_cache/            # HF_HOME, model weights (~16 GB)
 └── videos/
-    └── P07/             # one folder per participant: video (.mp4), audio (.m4a, unused), annotations (.eaf)
+    ├── validation/      # P34, P48, P61
+    │   └── P34/         # one folder per participant: video (.mp4), audio (.m4a, unused), annotations (.eaf)
+    └── testing/         # P06, P07, P69
+        └── P07/
 ```
 
 ## Setup
@@ -77,14 +82,31 @@ Scholar specifics:
 
 ### Videos
 
-Each participant folder holds the Zoom recording (`.mp4`), its audio (`.m4a`) and the human annotations (`.eaf`).
+Participants are split into `videos/validation/` and `videos/testing/`. Each participant folder holds the Zoom recording (`.mp4`), its audio (`.m4a`) and the human annotations (`.eaf`, named `P<n>.eaf`).
 
-| Participant | Video | Duration | Windows at 10 s / 5 s stride |
-|---|---|---|---|
-| (single test video) | `video1205715970` | 8,955 s (about 149 min) | 896 / about 1,790 |
-| P07 | `p07-video1914949190` | [fill in] | [fill in] |
-| P69 | `p69-video1950526979` | [fill in] | [fill in] |
-| P06 | `video1500101215` | [fill in] | [fill in] |
+| Split | Participant | Video | Duration | Study task (labeled span) | Windows at 10 s / 5 s stride |
+|---|---|---|---|---|---|
+| (smoke test) | (single test video) | `video1205715970` | 8,955 s (about 149 min) | whole video | 896 / about 1,790 |
+| validation | P34 | `p34-video1752911593` | 8,204 s (2:16:43) | 00:03:30 – 02:05:00 (210 – 7,500 s) | 729 / 1,458 |
+| validation | P48 | `p48-video1089202374` | 9,654 s (2:40:54) | 00:08:00 – 02:16:00 (480 – 8,160 s) | 768 / 1,536 |
+| validation | P61 | `p61-video1756499158` | 7,710 s (2:08:29) | 00:04:30 – 02:00:00 (270 – 7,200 s) | 693 / 1,386 |
+| testing | P07 | `p07-video1914949190` | 8,257 s (2:17:36) | whole video | 826 / 1,652 |
+| testing | P69 | `p69-video1950526979` | 7,290 s (2:01:30) | whole video | 729 / 1,458 |
+| testing | P06 | `video1500101215` | 8,651 s (2:24:11) | whole video | 866 / 1,731 |
+
+### Study-task spans
+
+Each recording has lead-in and wrap-up time around the actual study task. `task_spans.csv` gives the task's start and end per video (`hh:mm:ss`, `mm:ss` or seconds, on the video timeline):
+
+```
+participant,video,start,end
+P34,p34-video1752911593,00:03:30,02:05:00
+```
+
+- **Default:** `label_video.py` labels only the span, and `evaluate.py` / `evaluate_binary.py` score only windows inside it, looking participants up by their `--pair` name. `metrics.txt` states which span was scored and how many windows were dropped.
+- **Whole video:** pass `--whole-video` to `label_video.py` and to the evaluate scripts, or set `WHOLE=1` for `run.sbatch` / `submit_binary.sh`.
+- **No row** for a video or participant: it is processed whole, with a warning in the log and in `metrics.txt`. P06, P07 and P69 have no row yet; add one to restrict them.
+- Span-restricted runs write `..._w10_s10_task.windows.jsonl` (the `_task` tag). Whole-video runs keep the plain name, so the two never mix in one file. Window times always stay on the full video timeline, so they line up with the `.eaf` files.
 
 Windows per video is roughly duration ÷ stride, and run time scales with it. Get actual run times from `sacct -X --format=JobID,JobName%20,State,Elapsed -S <date>`.
 
@@ -144,27 +166,28 @@ Run everything from the repo directory (paths in the scripts are relative). `run
 | `LABELS` | `labels.json` | Label file |
 | `OUT` | `outputs` | Output folder |
 | `CTX` | `0` | Seconds of text history; `0` turns it off |
+| `WHOLE` | empty | `1` labels the whole video instead of the span in `task_spans.csv` |
 
 ```bash
 # binary, 10 s windows, no overlap
-LABELS=labels_binary.json OUT=outputs_binary sbatch --partition=gpu --gres=gpu:1 run.sbatch /scratch/.../videos/P07/video.mp4 10
+LABELS=labels_binary.json OUT=outputs_binary sbatch --partition=gpu --gres=gpu:1 run.sbatch /scratch/.../videos/testing/P07/p07-video1914949190.mp4 10
 
 # 10 s windows, 5 s stride (overlap)
-LABELS=labels_binary.json OUT=outputs_binary sbatch --partition=gpu --gres=gpu:1 run.sbatch /scratch/.../videos/P07/video.mp4 10 5
+LABELS=labels_binary.json OUT=outputs_binary sbatch --partition=gpu --gres=gpu:1 run.sbatch /scratch/.../videos/testing/P07/p07-video1914949190.mp4 10 5
 
 # with 2 minutes of text context
-LABELS=labels_binary.json OUT=outputs_binary CTX=120 sbatch --partition=gpu --gres=gpu:1 run.sbatch /scratch/.../videos/P07/video.mp4 10 10
+LABELS=labels_binary.json OUT=outputs_binary CTX=120 sbatch --partition=gpu --gres=gpu:1 run.sbatch /scratch/.../videos/testing/P07/p07-video1914949190.mp4 10 10
 ```
 
 Smoke test before a long run (15 windows, enough to fill the 12-window context):
 
 ```bash
-LABELS=labels_binary.json CTX=120 sbatch --qos=normal run_test.sbatch /scratch/.../videos/P07/video.mp4 15
+LABELS=labels_binary.json CTX=120 sbatch --qos=normal run_test.sbatch /scratch/.../videos/testing/P07/p07-video1914949190.mp4 15
 ```
 
 Check the log for `cuda available: True`, the GPU model and memory, and, with context on, that each `desc` reads as a literal description.
 
-`submit_binary.sh` submits the binary runs for all three participants at 10, 20 and 30 s windows. It also queues one evaluation job per window size, chained with `--dependency=afterok` so it starts only after that window size's labeling jobs finish, and cancelled if one of them fails. `DRY=1 bash submit_binary.sh` prints the commands without submitting.
+`submit_binary.sh` submits the binary runs for the three participants of one split at 10, 20 and 30 s windows. `SPLIT` picks the split: `testing` (default) or `validation`, e.g. `SPLIT=validation bash submit_binary.sh`. It also queues one evaluation job per window size, chained with `--dependency=afterok` so it starts only after that window size's labeling jobs finish, and cancelled if one of them fails. Only each video's study-task span is labeled and scored. `WHOLE=1` does whole videos instead. Evaluation results go to `eval_binary_<split>_w<W>/` (`..._whole` with `WHOLE=1`). `DRY=1 bash submit_binary.sh` prints the commands without submitting.
 
 Direct invocation, without Slurm:
 
@@ -177,12 +200,12 @@ python aggregate.py --windows outputs_binary/video_w10_s5_ctx120.windows.jsonl -
 
 ```bash
 python evaluate_binary.py \
-  --pair P07 /scratch/.../videos/P07/P7.eaf /scratch/.../qwen_video_labeler/outputs_binary/<video>_w10_s10.windows.jsonl \
-  --pair P69 /scratch/.../videos/P69/P69.eaf /scratch/.../qwen_video_labeler/outputs_binary/<video>_w10_s10.windows.jsonl \
-  --out-dir /scratch/.../qwen_video_labeler/eval_binary_w10
+  --pair P07 /scratch/.../videos/testing/P07/P7.eaf /scratch/.../qwen_video_labeler/outputs_binary/<video>_w10_s10.windows.jsonl \
+  --pair P69 /scratch/.../videos/testing/P69/P69.eaf /scratch/.../qwen_video_labeler/outputs_binary/<video>_w10_s10.windows.jsonl \
+  --out-dir /scratch/.../qwen_video_labeler/eval_binary_testing_w10
 ```
 
-Results go to the `--out-dir`: `metrics.txt`, `windows_joined.csv` (one row per window with the human label, model label and purity) and `confusion_matrix.png`. Read the warnings at the top of the output: they list the annotation values and tiers found, and any pooled tiers (use `--tier` to pick one). If the `.eaf` and video timelines are offset, `--eaf-offset-sec` shifts the human times.
+Results go to the `--out-dir`: `metrics.txt`, `windows_joined.csv` (one row per window with the human label, model label and purity) and `confusion_matrix.png`. Read the warnings at the top of the output: they list the annotation values and tiers found, and any pooled tiers (use `--tier` to pick one). If the `.eaf` and video timelines are offset, `--eaf-offset-sec` shifts the human times. Only windows inside the participant's span in `task_spans.csv` are scored (`--spans` picks another file, `--whole-video` scores every window).
 
 ### Parameters
 
@@ -196,6 +219,8 @@ Results go to the `--out-dir`: `metrics.txt`, `windows_joined.csv` (one row per 
 | `--describe-tokens` | 60 | Maximum length of each window description. |
 | `--max-windows` | none | Only process the first N pending windows (smoke tests). |
 | `--min-window-sec` | 1 | Trailing windows shorter than this are dropped. |
+| `--spans` | `task_spans.csv` | Study-task span per video. Only the span is labeled. |
+| `--whole-video` | off | Ignore the span file and label the whole video. |
 | `--smooth-sec` (aggregate) | 0 | Moving average over probabilities. |
 | `--min-segment-sec` (aggregate) | 0 | Short segments are absorbed into a neighbor. |
 | `--bin-sec` (aggregate) | 1 | Timeline resolution. |

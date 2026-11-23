@@ -5,9 +5,9 @@ most seconds of that window. Unannotated time counts as NONE. Prints and saves a
 per-label precision / recall / F1, accuracy, macro-F1, Cohen's kappa, and predicted-vs-true minutes.
 
 usage:
-  python evaluate.py --pair P07 P07/P7.eaf outputs/p07-video1914949190_w10_s10.windows.jsonl \
-                     --pair P06 P06/P6.eaf outputs/<p06>_w10_s10.windows.jsonl \
-                     --pair P69 P69/P69.eaf outputs/<p69>_w10_s10.windows.jsonl
+  python evaluate.py --pair P07 testing/P07/P7.eaf outputs/p07-video1914949190_w10_s10.windows.jsonl \
+                     --pair P06 testing/P06/P6.eaf outputs/<p06>_w10_s10.windows.jsonl \
+                     --pair P69 testing/P69/P69.eaf outputs/<p69>_w10_s10.windows.jsonl
 """
 import argparse
 import json
@@ -18,6 +18,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+from spans import DEFAULT_SPANS, hms, load_spans
 
 LABELS = ["B0", "D0", "D1", "NONE"]                       # tie-break order for the majority vote
 CODED = ["B0", "D0", "D1"]
@@ -32,6 +34,9 @@ def parse_args():
                    help="added to every annotation time, if the .eaf and video timelines are offset")
     p.add_argument("--purity", type=float, default=0.8,
                    help="a window is 'pure' if one label covers at least this fraction of it")
+    p.add_argument("--spans", default=DEFAULT_SPANS,
+                   help="study-task spans (task_spans.csv); only windows inside a participant's span are scored")
+    p.add_argument("--whole-video", action="store_true", help="ignore the span file and score every window")
     p.add_argument("--out-dir", default="eval_out")
     return p.parse_args()
 
@@ -75,13 +80,14 @@ def union_len(ivs, a, b):
     return total
 
 
-def join_windows(name, eaf_rows, jsonl_path):
+def join_windows(name, eaf_rows, jsonl_path, spans_by_p, whole, log):
     by_label = {l: [(s, e) for s, e, lab in eaf_rows if lab == l] for l in CODED}
     all_iv = [(s, e) for s, e, _ in eaf_rows]
     recs = {}
     for line in open(jsonl_path):
         r = json.loads(line)
         recs[r["start"]] = r                       # dedupe on start time
+    recs = restrict_to_span(name, recs, spans_by_p, whole, log)
     out = []
     for start in sorted(recs):
         r = recs[start]
@@ -94,6 +100,23 @@ def join_windows(name, eaf_rows, jsonl_path):
                     **{f"cov_{l}": cov[l] for l in LABELS},
                     "pred": MODEL_TO_CODE[r["pred"]]})
     return pd.DataFrame(out)
+
+
+def restrict_to_span(name, recs, spans_by_p, whole, out):
+    """Keep the windows inside the participant's study-task span; note what was scored in the report."""
+    span = None if whole else spans_by_p.get(name)
+    if span is None:
+        if not whole:
+            out.append(f"  WARNING: no entry for {name} in the span file; scoring the whole video")
+        out.append(f"  scoring all {len(recs)} windows (whole video)")
+        return recs
+    s, e = span
+    kept = {k: r for k, r in recs.items() if r["start"] >= s - 1e-6 and r["end"] <= e + 1e-6}
+    out.append(f"  scoring task span {hms(s)}-{hms(e)}: {len(kept)} windows "
+               f"({len(recs) - len(kept)} outside the span dropped)")
+    if not kept:
+        out.append("  WARNING: no windows inside the task span")
+    return kept
 
 
 def metrics(y_true, y_pred):
@@ -129,6 +152,7 @@ def summary(title, d, out):
 def main():
     a = parse_args()
     out, frames = [], []
+    spans_by_p = {} if a.whole_video else load_spans(a.spans)[0]
     for name, eaf, jsonl in a.pair:
         rows, unknown, tiers = load_eaf(eaf, a.tier, a.eaf_offset_sec)
         out.append(f"{name}: {len(rows)} annotations from tiers {dict(tiers)}")
@@ -138,7 +162,7 @@ def main():
             out.append(f"  WARNING: annotation values not recognized as B0/D0/D1, treated as unlabeled: {dict(unknown)}")
         if not rows:
             out.append("  WARNING: no usable annotations found")
-        frames.append(join_windows(name, rows, jsonl))
+        frames.append(join_windows(name, rows, jsonl, spans_by_p, a.whole_video, out))
     data = pd.concat(frames, ignore_index=True)
 
     Path(a.out_dir).mkdir(exist_ok=True)
