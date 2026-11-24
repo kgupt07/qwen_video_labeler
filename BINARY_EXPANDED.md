@@ -78,3 +78,10 @@ P8 is not loaded by training. Classifier hyperparameters and selection objective
 are unchanged, so compare baseline and selected-threshold scores to the previous
 shoulder-based forest. P34 has already informed development; its scores are not a
 fresh unbiased test estimate. Existing manifests and result folders are preserved.
+
+
+## Recorded experiment results
+
+See [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md) for the consolidated run history, recovered results, and outstanding records.
+
+Run `rf_expanded_experiment03` was submitted as job 487607. As of the November 24 review, its final status and metrics have not been supplied; the later expanded ST-GCN results do not establish this RF run’s outcome.

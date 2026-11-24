@@ -144,3 +144,119 @@ python tests/smoke_expanded.py
 The synthetic CPU integration checks checkpoint training/loading, multi-participant
 prediction/evaluation, test exclusion from training, and separate fresh/P8 pooling.
 It does not measure real classification quality or validate Scholar GPU scheduling.
+
+
+## Recorded results — reviewed November 24, 2026
+
+Results reviewed November 24, 2026. Run: `stgcn_expanded_experiment04`.
+Branch: `media_pipe_stgcn_expanded`; implementation `62c7e4f`, wall-time fix `20b2a08`.
+
+## Setup and completion
+
+| Split | Participants |
+|---|---|
+| Training (9) | P7, P69, P6, P20, P21, P24, P25, P60, P65 |
+| Validation (2) | P34, P61 |
+| Fresh test at run time (2) | P39, P71 |
+| Previously inspected comparison test (1) | P8 |
+
+This is binary classification: B0/D0/D1 map to off_task; None and unannotated time
+map to on_task under the existing complete-annotation assumption. MediaPipe caches
+are reused. The compact ST-GCN retains frame-centroid/RMS preprocessing, 10 Hz,
+10-second windows, 5-second training/prediction stride, 30 epochs, batch size 16,
+AdamW learning rate 0.001, and seed 42. Class weights use training data only.
+The fixed prediction threshold is 0.50; no test-based threshold selection occurred.
+
+| Scholar job | Purpose | Final status | Elapsed |
+|---|---|---|---|
+| 492026 | P61 extraction | COMPLETED, exit 0:0 | 23m 31s |
+| 492027 | P39 extraction | COMPLETED, exit 0:0 | 24m 48s |
+| 492028 | P71 extraction | COMPLETED, exit 0:0 | 24m 47s |
+| 492031 | Training and evaluation | COMPLETED, exit 0:0 | 6m 32s |
+
+The first GPU submission was rejected because its eight-hour request exceeded
+the applicable wall-time policy. Only the GPU job was resubmitted with four hours;
+the original extraction jobs were reused. This was a scheduling correction, not a
+second model experiment. No extraction restart is needed.
+
+## Training history and checkpoint
+
+All 30 epochs ran. Epoch 1 had the highest validation **fractional-window macro F1**
+(0.5537), so the selection rule chooses epoch 1. Training loss fell from 0.4657 to
+0.1047; final validation window macro F1 was 0.4543. This is consistent with
+overfitting/generalization difficulty, but does not establish its cause. Later
+epochs did not improve the checkpoint-selection metric.
+
+The final pooled validation **duration-based macro F1** is 0.5854. This differs
+from 0.5537 because timeline evaluation aggregates overlapping predictions into
+seconds, whereas checkpoint selection uses non-overlapping fractional windows.
+Neither macro F1 should be confused with off-task F1.
+
+## Off-task detection results
+
+All precision, recall and F1 values in this table are percentages of the
+duration-based metrics. Some individual values are rounded from the printed log.
+
+| Participant/group | Role | Precision | Recall | Off-task F1 |
+|---|---|---:|---:|---:|
+| P34 | Validation | 50.69% | 19.17% | 27.82% |
+| P61 | Validation | 0.00% | 0.00% | 0.00% |
+| P34 + P61 | Pooled validation | 35.28% | 14.05% | 20.09% |
+| P8 | Historical test comparison | 27.44% | 8.33% | 12.78% |
+| P39 | Fresh test | 0.00% | 0.00% | 0.00% |
+| P71 | Fresh test | 13.33% | 1.52% | 2.73% |
+| P39 + P71 | Pooled fresh tests | 0.37% | 0.50% | 0.42% |
+| P8 + P39 + P71 | All tests pooled | 8.08% | 5.49% | 6.54% |
+
+| Group | Accuracy | Always-on-task accuracy | False alarms | Missed off-task time |
+|---|---:|---:|---:|---:|
+| P39 + P71 | 88.60% | 95.11% | 17.93 min | 13.34 min |
+| P8 | 80.60% | 82.94% | 5.20 min | 21.64 min |
+| All tests | 85.92% | 91.03% | 23.13 min | 34.98 min |
+
+The fresh-test confusion matrix below is in **seconds**, with actual classes as
+rows and predicted classes as columns, ordered `[off_task, on_task]`:
+
+| | Predicted off-task | Predicted on-task |
+|---|---:|---:|
+| Actually off-task | 4.00 | 800.42 |
+| Actually on-task | 1,076.00 | 14,577.62 |
+
+Only 4 of 804.42 annotated off-task seconds were recovered on P39/P71. P71 had
+26 reference off-task events and four predicted events, with zero complete matches
+under both exact and ±5-second boundary rules. The supplied excerpt does not retain
+complete event reports for every other participant; do not infer their event
+counts from duration scores. Pooled F1 sums confusion matrices; it is not the
+average of participant F1 scores (fresh-test participant-mean F1 is 1.36%).
+
+## Interpretation and next step
+
+The expanded run did not yield reliable recognition on unfamiliar participants.
+P34 showed some detection, but P61 already exposed failure within validation.
+This does not prove that MediaPipe extraction is incorrect or that the annotations
+are wrong. The user previously confirmed annotation correctness. Inspect pose
+tracking, visibility and preprocessing on selected P34/P61 clips before another
+training run. More epochs alone are not supported by the observed history.
+
+P34 off-task F1 improved from 8.37% in the original binary ST-GCN to 27.82%; P8
+rose from 10.41% to 12.78%. These are descriptive comparisons, not a controlled
+estimate of the effect of adding six participants: validation composition and
+checkpoint selection also changed, and both participants were already inspected.
+P39/P71 have now been inspected too; future changes informed by these results
+must not call them untouched tests. Four-class and binary F1 are different tasks.
+
+## Evidence and result locations
+
+Source: user-pasted Scholar accounting output, partial comparison JSON, and all
+30 epoch log lines. Completion status is confirmed by supplied `sacct` output;
+remote files/checkpoint were not independently downloaded. The pasted JSON begins
+mid-event, so it is retained as an excerpt rather than represented as a complete
+valid `comparison.json`. The selected epoch is inferred from the logged maximum
+and the implemented checkpoint-selection rule.
+
+- Scholar log: `~/qwen_video_labeler/stgcn-expanded-492031.out`
+- Run directory: `/scratch/scholar/ihanda/qwen_video_labeler/runs/stgcn_expanded_experiment04/`
+- Full result: `evaluation/comparison.json` inside that directory.
+- Other artifacts: `best.pt`, `config.json`, `history.json`, and per-participant predictions/metrics.
+- Locally preserved: `reports/evidence/stgcn_expanded_experiment04_pasted_excerpt.txt` and
+  `reports/evidence/stgcn_expanded_experiment04_summary.json` in the code repository.

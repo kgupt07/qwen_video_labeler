@@ -215,3 +215,8 @@ unbiased test or a replacement for training on all training participants.
 ## Expanded training participants
 
 See [BINARY_EXPANDED.md](BINARY_EXPANDED.md) for six selected additions, upload layout, and extraction/training commands. The original experiment remains available.
+
+
+## Recorded experiment results
+
+See [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md) for the consolidated run history, recovered results, and outstanding records.

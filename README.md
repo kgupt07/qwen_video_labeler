@@ -117,3 +117,8 @@ Files are named `<video>_w{W}_s{S}.*`, so runs with different settings don't ove
 ## Expanded binary MediaPipe + ST-GCN
 
 See [STGCN_EXPANDED.md](STGCN_EXPANDED.md) for the 9-train / 2-validation / 3-test experiment, new data upload, Scholar submission, and evaluation outputs.
+
+
+## Recorded experiment results
+
+See [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md) for the consolidated run history, recovered results, and outstanding records.
