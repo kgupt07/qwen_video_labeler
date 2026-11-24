@@ -260,3 +260,8 @@ and the implemented checkpoint-selection rule.
 - Other artifacts: `best.pt`, `config.json`, `history.json`, and per-participant predictions/metrics.
 - Locally preserved: `reports/evidence/stgcn_expanded_experiment04_pasted_excerpt.txt` and
   `reports/evidence/stgcn_expanded_experiment04_summary.json` in the code repository.
+
+
+## Balanced same-data follow-up
+
+[BALANCED_STGCN.md](BALANCED_STGCN.md) describes balanced training-window sampling on the existing nine participants. This is a separate prepared experiment; no Scholar results have been recorded yet.

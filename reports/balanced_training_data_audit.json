@@ -1,0 +1,104 @@
+{
+  "note": "Local annotation/video-duration audit for training split only; 10-second windows, 5-second stride. Counts include overlapping windows; they are not independent samples. Scholar training prints authoritative counts from its caches.",
+  "recordings": [
+    {
+      "id": "P7",
+      "duration_sec": 8256.92,
+      "off_task_sec": 923.4620000000009,
+      "on_task_sec": 7333.457999999999,
+      "majority_window_counts": [
+        186,
+        1466
+      ]
+    },
+    {
+      "id": "P69",
+      "duration_sec": 7290.08,
+      "off_task_sec": 408.62,
+      "on_task_sec": 6881.46,
+      "majority_window_counts": [
+        81,
+        1378
+      ]
+    },
+    {
+      "id": "P6",
+      "duration_sec": 8651.04,
+      "off_task_sec": 347.19799999999975,
+      "on_task_sec": 8303.842,
+      "majority_window_counts": [
+        71,
+        1660
+      ]
+    },
+    {
+      "id": "P20",
+      "duration_sec": 10060.72,
+      "off_task_sec": 2823.0,
+      "on_task_sec": 7237.719999999999,
+      "majority_window_counts": [
+        567,
+        1446
+      ]
+    },
+    {
+      "id": "P21",
+      "duration_sec": 9059.4,
+      "off_task_sec": 593.5860000000002,
+      "on_task_sec": 8465.813999999998,
+      "majority_window_counts": [
+        119,
+        1693
+      ]
+    },
+    {
+      "id": "P24",
+      "duration_sec": 9646.68,
+      "off_task_sec": 692.7779999999984,
+      "on_task_sec": 8953.902000000002,
+      "majority_window_counts": [
+        140,
+        1790
+      ]
+    },
+    {
+      "id": "P25",
+      "duration_sec": 8614.92,
+      "off_task_sec": 2678.0,
+      "on_task_sec": 5936.92,
+      "majority_window_counts": [
+        536,
+        1187
+      ]
+    },
+    {
+      "id": "P60",
+      "duration_sec": 8310.68,
+      "off_task_sec": 686.2000000000002,
+      "on_task_sec": 7624.4800000000005,
+      "majority_window_counts": [
+        138,
+        1525
+      ]
+    },
+    {
+      "id": "P65",
+      "duration_sec": 8339.6,
+      "off_task_sec": 1830.3300000000002,
+      "on_task_sec": 6509.27,
+      "majority_window_counts": [
+        364,
+        1304
+      ]
+    }
+  ],
+  "total": {
+    "duration_sec": 78230.04000000001,
+    "off_task_sec": 10983.173999999999,
+    "on_task_sec": 67246.866,
+    "majority_window_counts": [
+      2202,
+      13449
+    ]
+  }
+}

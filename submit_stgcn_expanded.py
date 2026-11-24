@@ -6,8 +6,9 @@ import subprocess
 from mp_pipeline.data import manifest, load_cache, digest
 
 
-def submit(project, run_name):
+def submit(project, run_name, sampling='natural'):
     project = Path(project).resolve()
+    if sampling not in ['natural','balanced']:raise ValueError('Unknown training sampling mode')
     if not run_name or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-' for c in run_name):
         raise ValueError('Use a simple alphanumeric run name')
     config = json.loads((project/'scholar_paths.json').read_text())
@@ -49,9 +50,10 @@ def submit(project, run_name):
     frozen_manifest = snapshot/'manifest.json'
     frozen_manifest.write_text(json.dumps(rows,indent=2)+'\n')
     config['manifest'] = str(frozen_manifest)
+    config['training_sampling'] = sampling
     settings = snapshot/'settings.json'
     settings.write_text(json.dumps(config,indent=2)+'\n')
-    record = dict(settings=str(settings),extraction_jobs={},status='submitting')
+    record = dict(settings=str(settings),training_sampling=sampling,extraction_jobs={},status='submitting')
     def save(): receipt.write_text(json.dumps(record,indent=2)+'\n')
     def sbatch(args):
         job = subprocess.check_output(['sbatch','--parsable',*args],cwd=project,text=True).strip().split(';')[0]
@@ -78,4 +80,5 @@ def submit(project, run_name):
 if __name__ == '__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('run_name',nargs='?',default='stgcn_expanded_experiment04')
-    a=p.parse_args();submit(Path(__file__).resolve().parent,a.run_name)
+    p.add_argument('--sampling',choices=['natural','balanced'],default='natural')
+    a=p.parse_args();submit(Path(__file__).resolve().parent,a.run_name,a.sampling)

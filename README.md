@@ -122,3 +122,8 @@ See [STGCN_EXPANDED.md](STGCN_EXPANDED.md) for the 9-train / 2-validation / 3-te
 ## Recorded experiment results
 
 See [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md) for the consolidated run history, recovered results, and outstanding records.
+
+
+## Balanced same-data follow-up
+
+[BALANCED_STGCN.md](BALANCED_STGCN.md) describes balanced training-window sampling on the existing nine participants. This is a separate prepared experiment; no Scholar results have been recorded yet.

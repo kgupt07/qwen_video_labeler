@@ -36,7 +36,8 @@ def main():
             p.error('Use an alphanumeric run name, optionally with underscores or hyphens.')
         cmd = [sys.executable, '-m', 'mp_pipeline.train', '--manifest', config['manifest'],
                '--cache-dir', config['cache_dir'], '--out-dir',
-               str(Path(config['scratch']) / 'runs' / a.run_name), '--device', a.device]
+               str(Path(config['scratch']) / 'runs' / a.run_name), '--device', a.device,
+               '--sampling', config.get('training_sampling','natural')]
     # Respect the CPU allocation rather than using all cores on a shared node.
     env = os.environ.copy()
     if env.get('SLURM_CPUS_PER_TASK'):

@@ -24,6 +24,8 @@ explicitly cited; it is not a fresh query of Scholar. Missing results stay unkno
 | `rf_expanded_experiment03`, job 487607 | Nine training participants; val P34; P8 excluded | Submitted after extraction jobs 487601–487606. Final training status and results **not yet reviewed**. Do not mark this run failed or completed from the later ST-GCN result. |
 | `stgcn_expanded_experiment04`, job 492031 | Nine train; val P34/P61; test P8/P39/P71 | COMPLETED 0:0, 6m32s. Fresh-test pooled off-task F1 0.42%; historical P8 12.78%; all-test pooled 6.54%. |
 
+**Prepared follow-up (not yet submitted):** `stgcn_balanced_experiment05` uses the same nine training participants with equal majority-label window counts per epoch and unweighted fractional loss. See [BALANCED_STGCN.md](BALANCED_STGCN.md). Local audit: 2,202 off-task-majority vs 13,449 on-task-majority windows; balanced epochs use 2,202 each. No results yet.
+
 Nine-person training set: **P7, P69, P6, P20, P21, P24, P25, P60, P65**.
 Binary labels combine B0/D0/D1 as off_task; None/gaps are on_task under the
 existing complete-annotation assumption. P6/P69 changed roles after Experiment 1;

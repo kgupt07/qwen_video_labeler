@@ -39,7 +39,8 @@ def run(settings, run_name, device='cuda'):
     report=dict(checkpoint_sha256=digest(checkpoint),selected_epoch=saved['epoch'],
                 threshold=0.5,threshold_policy='Fixed before evaluation; no test tuning',
                 checkpoint_selection='Pooled validation fractional-window macro F1',
-                note='P8 is a previously inspected comparison participant; fresh tests are reported separately. Unannotated time assumes on_task.',recordings=[])
+                training_sampling=saved['config'].get('training_sampling',dict(mode='natural')),
+                note='P8 was previously inspected. P39/P71 were fresh for experiment04 only; follow-up runs reuse inspected evaluation participants. Unannotated time assumes on_task.',recordings=[])
     for row in selected:
         cache=Path(config['cache_dir'])/(row['id']+'.npz')
         _,_,meta=load_cache(cache)

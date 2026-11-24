@@ -37,12 +37,13 @@ class ExpandedSTGCNTests(unittest.TestCase):
             self.assertFalse(splits['train'] & (splits['val']|splits['test']))
             self.assertFalse(splits['val'] & splits['test'])
             with patch('submit_stgcn_expanded.subprocess.check_output',side_effect=[str(i) for i in range(101,116)]) as call:
-                result=submit_stgcn_expanded.submit(project,'example')
+                result=submit_stgcn_expanded.submit(project,'example',sampling='balanced')
             self.assertEqual(len(result['extraction_jobs']),14)
             args=call.call_args_list[-1].args[0]
             self.assertIn('--dependency=afterok:'+':'.join(str(i) for i in range(101,115)),args)
             self.assertIn('run_stgcn_expanded.sbatch',args)
             frozen=json.loads(Path(result['settings']).read_text())
+            self.assertEqual(frozen['training_sampling'],'balanced')
             self.assertNotEqual(frozen['manifest'],config['manifest'])
             original=Path(frozen['manifest']).read_text()
             Path(config['manifest']).write_text('[]')
