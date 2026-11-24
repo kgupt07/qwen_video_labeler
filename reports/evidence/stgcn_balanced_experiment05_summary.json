@@ -1,0 +1,162 @@
+{
+  "reviewed": "2026-11-24",
+  "job": "494636",
+  "status": "COMPLETED",
+  "exit_code": "0:0",
+  "elapsed": "00:03:21",
+  "source": "User-pasted accounting and tail of training/evaluation log; epochs 1-16 and selected epoch absent",
+  "pooled": {
+    "validation": {
+      "confusion": [
+        [
+          183.0,
+          642.9099991321564
+        ],
+        [
+          1787.0000019073486,
+          13300.650005340576
+        ]
+      ],
+      "accuracy": 0.8473056940077957,
+      "macro_f1": 0.5236027898160935,
+      "per_class": {
+        "off_task": {
+          "precision": 0.09289340092528929,
+          "recall": 0.22157377945816298,
+          "f1": 0.13090550120137023,
+          "support": 825.9099991321564
+        },
+        "on_task": {
+          "precision": 0.9538919760143085,
+          "recall": 0.8815587582526838,
+          "f1": 0.9163000784308168,
+          "support": 15087.650007247925
+        }
+      },
+      "units": "seconds",
+      "duration": 15913.560006380081,
+      "participants": [
+        "P34",
+        "P61"
+      ],
+      "participant_mean_off_task_f1": 0.10796460169398003,
+      "false_alarm_minutes": 29.783333365122477,
+      "missed_off_task_minutes": 10.715166652202607,
+      "always_on_task_accuracy": 0.9481002366031842
+    },
+    "all_tests": {
+      "confusion": [
+        [
+          463.73999977111816,
+          1756.8720030784607
+        ],
+        [
+          4146.2599992752075,
+          18391.207990646362
+        ]
+      ],
+      "accuracy": 0.7615674557931285,
+      "macro_f1": 0.4987446989477678,
+      "per_class": {
+        "off_task": {
+          "precision": 0.10059436005792895,
+          "recall": 0.20883432097819354,
+          "f1": 0.13578285507723245,
+          "support": 2220.612002849579
+        },
+        "on_task": {
+          "precision": 0.9128020137092148,
+          "recall": 0.8160281358522903,
+          "f1": 0.8617065428183032,
+          "support": 22537.46798992157
+        }
+      },
+      "units": "seconds",
+      "duration": 24758.07999277115,
+      "participants": [
+        "P8",
+        "P39",
+        "P71"
+      ],
+      "participant_mean_off_task_f1": 0.12249670364633285,
+      "false_alarm_minutes": 69.10433332125346,
+      "missed_off_task_minutes": 29.281200051307678,
+      "always_on_task_accuracy": 0.9103075842917564
+    },
+    "fresh_tests": {
+      "confusion": [
+        [
+          51.739999771118164,
+          752.6800088882446
+        ],
+        [
+          2678.2599992752075,
+          12975.359972000122
+        ]
+      ],
+      "accuracy": 0.7915341065918916,
+      "macro_f1": 0.45625315243594605,
+      "per_class": {
+        "off_task": {
+          "precision": 0.01895238087516211,
+          "recall": 0.06431963304511465,
+          "f1": 0.02927778795859881,
+          "support": 804.4200086593628
+        },
+        "on_task": {
+          "precision": 0.9451720704531676,
+          "recall": 0.8289047514766641,
+          "f1": 0.8832285169132933,
+          "support": 15653.61997127533
+        }
+      },
+      "units": "seconds",
+      "duration": 16458.039979934692,
+      "participants": [
+        "P39",
+        "P71"
+      ],
+      "participant_mean_off_task_f1": 0.058752336378444896,
+      "false_alarm_minutes": 44.637666654586795,
+      "missed_off_task_minutes": 12.544666814804078,
+      "always_on_task_accuracy": 0.9511229763908645
+    },
+    "historical_P8": {
+      "confusion": [
+        [
+          412.0,
+          1004.1919941902161
+        ],
+        [
+          1468.0,
+          5415.84801864624
+        ]
+      ],
+      "accuracy": 0.7021469787655434,
+      "macro_f1": 0.5320803318122397,
+      "per_class": {
+        "off_task": {
+          "precision": 0.21914893617021278,
+          "recall": 0.2909210062549345,
+          "f1": 0.24998543818210875,
+          "support": 1416.191994190216
+        },
+        "on_task": {
+          "precision": 0.8435847763904276,
+          "recall": 0.7867471803526696,
+          "f1": 0.8141752254423706,
+          "support": 6883.84801864624
+        }
+      },
+      "units": "seconds",
+      "duration": 8300.040012836456,
+      "participants": [
+        "P8"
+      ],
+      "participant_mean_off_task_f1": 0.24998543818210875,
+      "false_alarm_minutes": 24.466666666666665,
+      "missed_off_task_minutes": 16.7365332365036,
+      "always_on_task_accuracy": 0.8293752810829829
+    }
+  }
+}

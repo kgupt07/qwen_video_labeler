@@ -558,3 +558,86 @@ and the implemented checkpoint-selection rule.
 - Other artifacts: `best.pt`, `config.json`, `history.json`, and per-participant predictions/metrics.
 - Locally preserved: `reports/evidence/stgcn_expanded_experiment04_pasted_excerpt.txt` and
   `reports/evidence/stgcn_expanded_experiment04_summary.json` in the code repository.
+
+
+# Balanced ST-GCN follow-up: existing nine participants
+
+Reviewed November 24, 2026. Run `stgcn_balanced_experiment05`, implementation
+`873e1bc`, Scholar job **494636**, **COMPLETED / exit 0:0**, elapsed **3m21s**.
+The same train/validation/evaluation participants and cached landmarks were used
+as experiment04; no additional video data or extraction was required.
+
+## What changed
+
+Each epoch samples equal majority-label window counts without replacement within
+that epoch, rotating the larger on-task pool. The supplied log confirms **4,404
+windows: 2,202 off-task-majority and 2,202 on-task-majority** in epochs 17–30.
+Fractional mixed-window targets remain unchanged. Loss weights are [1,1], replacing
+natural mode's inverse-square-root weights. Validation and evaluation retain full
+recordings, with threshold 0.50 and the same validation checkpoint-selection rule.
+This compares balancing strategies, not sampling alone: loss weighting and the
+number of optimizer updates per epoch also changed. Overlapping windows are not
+independent examples, and equal majority-label counts do not imply equal seconds.
+
+## Off-task F1 by participant
+
+Percentages; individual balanced scores are rounded from the printed log.
+
+| Participant | Role | Natural sampling F1 | Balanced sampling F1 | Balanced precision | Balanced recall |
+|---|---|---:|---:|---:|---:|
+| P34 | Validation | 27.82% | 21.59% | 16.79% | 30.25% |
+| P61 | Validation | 0.00% | 0.00% | 0.00% | 0.00% |
+| P8 | Historical evaluation | 12.78% | 25.00% | 21.91% | 29.09% |
+| P39 | Follow-up evaluation | 0.00% | 1.82% | 1.11% | 5.13% |
+| P71 | Follow-up evaluation | 2.73% | 9.93% | 10.91% | 9.12% |
+
+## Pooled duration-based comparisons
+
+Natural refers to experiment04; balanced refers to experiment05. F1 sums confusion
+matrices rather than averaging participant F1 values. False alarms are on-task
+seconds incorrectly flagged off-task, converted to minutes.
+
+| Group | Precision: natural → balanced | Recall: natural → balanced | Off-task F1: natural → balanced | False-alarm minutes: natural → balanced |
+|---|---:|---:|---:|---:|
+| P34/P61 validation | 35.28% → 9.29% | 14.05% → 22.16% | 20.09% → 13.09% | 3.55 → 29.78 |
+| P8 | 27.44% → 21.91% | 8.33% → 29.09% | 12.78% → 25.00% | 5.20 → 24.47 |
+| P39/P71 | 0.37% → 1.90% | 0.50% → 6.43% | 0.42% → 2.93% | 17.93 → 44.64 |
+| All three evaluation participants | 8.08% → 10.06% | 5.49% → 20.88% | 6.54% → 13.58% | 23.13 → 69.10 |
+
+Across all three evaluation participants, correct off-task detection rose from
+122.00 to 463.74 seconds, but false alarms rose from 1,388.00 to 4,146.26 seconds
+(23.13 to 69.10 minutes). About 10.06% of time flagged off-task was correct.
+P39/P71 recovered 51.74 of 804.42 annotated off-task seconds, versus 4.00 seconds
+before, while producing 44.64 minutes of false alarms. Balanced accuracy was
+76.16% across all tests (always-on-task 91.03%) and 79.15% on P39/P71
+(always-on-task 95.11%). Accuracy alone is not the selection criterion.
+
+Validation off-task F1 **fell from 20.09% to 13.09%**, despite higher recall;
+P61 still had no recovered off-task time. The strategy increased detection on the
+inspected evaluation participants, but did not yield reliable classification or a
+validation improvement. It should not be declared the preferred model on test
+scores alone. These results do not show that class imbalance is the sole cause,
+that additional data is useless, or that more data will resolve the remaining errors.
+
+## Training and evidence limits
+
+The supplied tail contains epochs 17–30 only. All displayed epochs show equal
+class counts; final loss is 0.1982 and final validation fractional-window macro F1
+is 0.5007. The best/selected epoch cannot be established from this excerpt. Do not
+confuse the last epoch's window macro F1 with the selected checkpoint's timeline
+scores. Full event metrics and earlier epochs were not supplied.
+
+The user-pasted accounting and log are preserved as
+`reports/evidence/stgcn_balanced_experiment05_pasted_excerpt.txt`; extracted pooled
+metrics are in the adjacent `stgcn_balanced_experiment05_summary.json` in the code
+repository. These are excerpts, not the complete original result artifact.
+
+Full remote results:
+`/scratch/scholar/ihanda/qwen_video_labeler/runs/stgcn_balanced_experiment05/evaluation/comparison.json`.
+Training history/config/checkpoint are in the same run directory; log:
+`~/qwen_video_labeler/stgcn-expanded-494636.out`.
+
+P39/P71 were fresh for experiment04 only; the retained `fresh_tests` JSON key is
+historical. This follow-up reuses already inspected evaluation participants. Further
+model/data choices should be assessed on validation, with a new held-out evaluation
+needed for a fresh final estimate. No next experiment has been submitted here.

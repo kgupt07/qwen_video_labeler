@@ -264,4 +264,4 @@ and the implemented checkpoint-selection rule.
 
 ## Balanced same-data follow-up
 
-[BALANCED_STGCN.md](BALANCED_STGCN.md) describes balanced training-window sampling on the existing nine participants. This is a separate prepared experiment; no Scholar results have been recorded yet.
+[BALANCED_STGCN.md](BALANCED_STGCN.md) describes balanced training-window sampling on the existing nine participants. The run completed as job 494636; BALANCED_STGCN.md records its gains in recall, increased false alarms, and lower validation F1.
