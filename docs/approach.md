@@ -1,6 +1,6 @@
 # Approach
 
-How the pipeline got to its current form, in the order things happened. For the full numbers, see [Results so far](README.md#results-so-far) in the README.
+How the pipeline got to its current form, in the order things happened. For the full numbers, see [Results so far](../README.md#results-so-far) in the README.
 
 ## 1. Basic idea (Nov 1–2)
 

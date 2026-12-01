@@ -5,13 +5,13 @@ timeline). label_video.py labels only the span and evaluate*.py score only the s
 given. A video or participant with no row is processed whole, with a warning. Standard library only, so the
 shell scripts can call it with plain python3 on the login node:
 
-  python3 spans.py tag <video_stem> [--whole]   -> prints "_task" if a span applies, else nothing
+  python3 src/spans.py tag <video_stem> [--whole]   -> prints "_task" if a span applies, else nothing
 """
 import csv
 import sys
 from pathlib import Path
 
-DEFAULT_SPANS = str(Path(__file__).resolve().parent / "task_spans.csv")
+DEFAULT_SPANS = str(Path(__file__).resolve().parent.parent / "configs" / "task_spans.csv")
 TASK_TAG = "_task"          # added to output filenames of span-restricted runs
 
 
@@ -64,5 +64,5 @@ def span_for_participant(name, path=DEFAULT_SPANS):
 if __name__ == "__main__":
     args = sys.argv[1:]
     if len(args) not in (2, 3) or args[0] != "tag" or (len(args) == 3 and args[2] != "--whole"):
-        raise SystemExit("usage: python3 spans.py tag <video_stem> [--whole]")
+        raise SystemExit("usage: python3 src/spans.py tag <video_stem> [--whole]")
     print("" if len(args) == 3 or span_for_video(args[1]) is None else TASK_TAG)

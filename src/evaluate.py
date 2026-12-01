@@ -5,7 +5,7 @@ most seconds of that window. Unannotated time counts as NONE. Prints and saves a
 per-label precision / recall / F1, accuracy, macro-F1, Cohen's kappa, and predicted-vs-true minutes.
 
 usage:
-  python evaluate.py --pair P07 testing/P07/P7.eaf outputs/p07-video1914949190_w10_s10.windows.jsonl \
+  python src/evaluate.py --pair P07 testing/P07/P7.eaf outputs/p07-video1914949190_w10_s10.windows.jsonl \
                      --pair P06 testing/P06/P6.eaf outputs/<p06>_w10_s10.windows.jsonl \
                      --pair P69 testing/P69/P69.eaf outputs/<p69>_w10_s10.windows.jsonl
 """
@@ -23,7 +23,7 @@ from spans import DEFAULT_SPANS, hms, load_spans
 
 LABELS = ["B0", "D0", "D1", "NONE"]                       # tie-break order for the majority vote
 CODED = ["B0", "D0", "D1"]
-MODEL_TO_CODE = {"A": "B0", "B": "D0", "C": "D1", "D": "NONE"}   # must match the ids in labels.json
+MODEL_TO_CODE = {"A": "B0", "B": "D0", "C": "D1", "D": "NONE"}   # must match the ids in configs/labels.json
 
 
 def parse_args():

@@ -8,8 +8,8 @@ Reads seconds_joined.csv from each eval folder (written by evaluate_binary.py --
     replacement (the same chunks for both runs), so the range reflects how much the gap could be luck
 
 usage:
-  python compare_runs.py --run A eval_binary_validation_w20_persec --run B eval_binary_validation_w20_ctx120_persec \
-                         --run C eval_binary_validation_w20_v2_persec --ref A --out compare_v2.txt
+  python src/compare_runs.py --run A eval_binary_validation_w20_persec --run B eval_binary_validation_w20_ctx120_persec \
+                         --run C eval_binary_validation_w20_v2_persec --ref A --out results/compare_v2.txt
 """
 import argparse
 from pathlib import Path

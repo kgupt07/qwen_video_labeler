@@ -40,7 +40,7 @@ DESCRIBE_PROMPT = (
 def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--video", required=True)
-    p.add_argument("--labels", default="labels.json")
+    p.add_argument("--labels", default=str(Path(__file__).resolve().parent.parent / "configs" / "labels.json"))
     p.add_argument("--out-dir", default="outputs")
     p.add_argument("--model", default="Qwen/Qwen2.5-VL-7B-Instruct")
     p.add_argument("--window-sec", type=float, default=10.0)

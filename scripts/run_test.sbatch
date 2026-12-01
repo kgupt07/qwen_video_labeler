@@ -9,11 +9,11 @@
 #SBATCH --time=00:30:00
 #SBATCH --output=logs/%x-%j.out
 
-# usage: sbatch run_test.sbatch /path/to/video.mp4 [n_windows] [window_sec]
+# usage: sbatch scripts/run_test.sbatch /path/to/video.mp4 [n_windows] [window_sec]
 VIDEO=$1
 NWIN=${2:-10}
 WINDOW=${3:-10}
-LABELS=${LABELS:-labels.json}    # e.g. LABELS=labels_binary.json
+LABELS=${LABELS:-configs/labels.json}    # e.g. LABELS=configs/labels_binary.json
 CTX=${CTX:-0}                    # e.g. CTX=120 to test the text history
 SUFFIX=""
 if [ "$CTX" != "0" ]; then SUFFIX="_ctx$CTX"; fi
@@ -27,7 +27,7 @@ export HF_HUB_OFFLINE=1
 nvidia-smi
 python -c "import torch; print('cuda available:', torch.cuda.is_available())"
 
-time python label_video.py --video "$VIDEO" --window-sec "$WINDOW" --max-windows "$NWIN" --labels "$LABELS" --context-sec "$CTX" --out-dir outputs_test
+time python src/label_video.py --video "$VIDEO" --window-sec "$WINDOW" --max-windows "$NWIN" --labels "$LABELS" --context-sec "$CTX" --out-dir outputs_test
 echo "--- results ---"
 tail -n 3 outputs_test/*_w${WINDOW}_s${WINDOW}${SUFFIX}.windows.jsonl
 

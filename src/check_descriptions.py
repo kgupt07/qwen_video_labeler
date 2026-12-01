@@ -12,7 +12,7 @@ Suggested gate: the off-task categories should cover at least half of the human 
 the on-task ones. If they don't, structured context has nothing extra to pass on, and run E can be skipped.
 
 usage:
-  python check_descriptions.py --pair P34 ../videos/validation/P34/P34.eaf outputs_binary_v2/p34-..._desconly_task.windows.jsonl ...
+  python src/check_descriptions.py --pair P34 ../videos/validation/P34/P34.eaf outputs_binary_v2/p34-..._desconly_task.windows.jsonl ...
 """
 import argparse
 import json

@@ -2,11 +2,11 @@
 
 Ground truth: any annotated interval is OFF_TASK, all unannotated time is ON_TASK. A model window [start, end)
 is OFF_TASK if annotated time covers at least half of it (a tie counts as OFF_TASK), otherwise ON_TASK.
-The model's ids are mapped A -> ON_TASK, B -> OFF_TASK (see labels_binary.json). The model calls a window (or a
+The model's ids are mapped A -> ON_TASK, B -> OFF_TASK (see configs/labels_binary.json). The model calls a window (or a
 second) OFF_TASK when P(off) > --off-threshold (default 0.7); 0.5 reproduces the plain argmax (ties go to ON_TASK).
 
 usage:
-  python evaluate_binary.py --pair P07 testing/P07/P7.eaf outputs_binary/p07-video..._w10_s10.windows.jsonl \
+  python src/evaluate_binary.py --pair P07 testing/P07/P7.eaf outputs_binary/p07-video..._w10_s10.windows.jsonl \
                             --pair P69 testing/P69/P69.eaf outputs_binary/p69-video..._w10_s10.windows.jsonl
 """
 import argparse
@@ -23,7 +23,7 @@ from aggregate import build_timeline
 from spans import DEFAULT_SPANS, hms, load_spans
 
 LABELS = ["ON_TASK", "OFF_TASK"]
-MODEL_TO_CLASS = {"A": "ON_TASK", "B": "OFF_TASK"}        # must match ids in labels_binary.json
+MODEL_TO_CLASS = {"A": "ON_TASK", "B": "OFF_TASK"}        # must match ids in configs/labels_binary.json
 OFF_ID = "B"                                               # model id whose probability = P(off task)
 SUBTYPES = ["B0", "D0", "D1", "OTHER"]
 

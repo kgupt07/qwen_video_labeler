@@ -12,27 +12,36 @@ human .eaf ──► evaluate_binary.py ◄───────┘      per-win
 ```
 
 > **Status**
-> - `label_video.py` has run on Scholar with 10, 20 and 30 s windows. 20 s and 30 s windows ran out of memory on the 16 GB V100s, so they now run on A40 or A30 GPUs (see `submit_binary.sh`).
+> - `label_video.py` has run on Scholar with 10, 20 and 30 s windows. 20 s and 30 s windows ran out of memory on the 16 GB V100s, so they now run on A40 or A30 GPUs (see `scripts/submit_binary.sh`).
 > - Text-context mode (`--context-sec`) is running on the real model for the first time (20 s windows, 2 minutes of context, validation set). See [Results so far](#results-so-far).
 
 ## Layout
 
 ```
 qwen_video_labeler/
-├── label_video.py       # GPU: sliding-window scoring (+ optional text context) -> *.windows.jsonl
-├── aggregate.py         # CPU: windows -> segments (csv/json); optional, not used for scoring
-├── evaluate.py          # CPU: model vs human .eaf, 4 labels (B0/D0/D1/NONE)
-├── evaluate_binary.py   # CPU: model vs human .eaf, on task vs off task
-├── run.sbatch           # Slurm wrapper: label_video.py then aggregate.py
-├── run_test.sbatch      # short smoke test (a few windows, prints the GPU)
-├── submit_binary.sh     # submits 10/20/30 s binary runs for all videos + an eval job per window size
-├── labels.json          # 4-label set
-├── labels_binary.json   # on/off task set
-├── task_spans.csv       # study-task start/end per video; only this span is labeled and scored
-├── spans.py             # reads task_spans.csv (used by label_video.py, evaluate*.py and the shell scripts)
-├── logs/                # Slurm output (create manually, gitignored)
-├── outputs*/            # results (gitignored)
-└── eval_*/              # evaluation results (gitignored)
+├── src/
+│   ├── label_video.py         # GPU: sliding-window scoring (+ optional text context) -> *.windows.jsonl
+│   ├── aggregate.py           # CPU: windows -> segments (csv/json); optional, not used for scoring
+│   ├── evaluate.py            # CPU: model vs human .eaf, 4 labels (B0/D0/D1/NONE)
+│   ├── evaluate_binary.py     # CPU: model vs human .eaf, on task vs off task
+│   ├── check_descriptions.py  # CPU: checks structured window descriptions against the .eaf
+│   ├── compare_runs.py        # CPU: compares per-second results across eval folders
+│   └── spans.py               # reads configs/task_spans.csv (used by the other scripts and the shell scripts)
+├── configs/
+│   ├── labels.json            # 4-label set
+│   ├── labels_binary.json     # on/off task set
+│   ├── labels_binary_v1.json  # earlier on/off task prompt
+│   └── task_spans.csv         # study-task start/end per video; only this span is labeled and scored
+├── scripts/
+│   ├── run.sbatch             # Slurm wrapper: label_video.py then aggregate.py
+│   ├── run_test.sbatch        # short smoke test (a few windows, prints the GPU)
+│   ├── submit_binary.sh       # submits 10/20/30 s binary runs for all videos + an eval job per window size
+│   └── submit_v2.sh           # prompt-v2 experiment on the validation set
+├── docs/approach.md           # how the pipeline got to its current form
+├── results/                   # small result summaries kept in git (e.g. compare_v2.txt)
+├── logs/                      # Slurm output (gitignored)
+├── outputs*/                  # results (gitignored)
+└── eval_*/                    # evaluation results (gitignored)
 ```
 
 Large things live outside the repo (paths are examples):
@@ -67,7 +76,7 @@ huggingface-cli download Qwen/Qwen2.5-VL-7B-Instruct
 mkdir -p logs outputs
 ```
 
-In `run.sbatch` and `run_test.sbatch`, check the account, the partition, the env activation line and `HF_HOME` (it must match the path used for the download).
+In `scripts/run.sbatch` and `scripts/run_test.sbatch`, check the account, the partition, the env activation line and `HF_HOME` (it must match the path used for the download).
 
 Scholar specifics:
 
@@ -155,7 +164,7 @@ Each report is shown for all participants pooled, per participant, and for "pure
 
 ## Approach
 
-How the pipeline got to its current form (labels, scoring, window sizes, scaling from one video to three) is written up in [approach.md](approach.md).
+How the pipeline got to its current form (labels, scoring, window sizes, scaling from one video to three) is written up in [approach.md](docs/approach.md).
 
 ## Results so far
 
@@ -201,47 +210,47 @@ Every second of the three task spans (21,900 s in total) is scored, so every run
 
 ## Usage
 
-Run everything from the repo directory (paths in the scripts are relative). `run.sbatch` takes the video, a window length and an optional stride, and reads three optional environment variables:
+Run everything from the repo root (paths in the scripts are relative to it). `scripts/run.sbatch` takes the video, a window length and an optional stride, and reads three optional environment variables:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `LABELS` | `labels.json` | Label file |
+| `LABELS` | `configs/labels.json` | Label file |
 | `OUT` | `outputs` | Output folder |
 | `CTX` | `0` | Seconds of text history; `0` turns it off |
 | `WHOLE` | empty | `1` labels the whole video instead of the span in `task_spans.csv` |
 
 ```bash
 # binary, 10 s windows, no overlap
-LABELS=labels_binary.json OUT=outputs_binary sbatch --partition=gpu --gres=gpu:1 run.sbatch /scratch/.../videos/testing/P07/p07-video1914949190.mp4 10
+LABELS=configs/labels_binary.json OUT=outputs_binary sbatch --partition=gpu --gres=gpu:1 scripts/run.sbatch /scratch/.../videos/testing/P07/p07-video1914949190.mp4 10
 
 # 10 s windows, 5 s stride (overlap)
-LABELS=labels_binary.json OUT=outputs_binary sbatch --partition=gpu --gres=gpu:1 run.sbatch /scratch/.../videos/testing/P07/p07-video1914949190.mp4 10 5
+LABELS=configs/labels_binary.json OUT=outputs_binary sbatch --partition=gpu --gres=gpu:1 scripts/run.sbatch /scratch/.../videos/testing/P07/p07-video1914949190.mp4 10 5
 
 # with 2 minutes of text context
-LABELS=labels_binary.json OUT=outputs_binary CTX=120 sbatch --partition=gpu --gres=gpu:1 run.sbatch /scratch/.../videos/testing/P07/p07-video1914949190.mp4 10 10
+LABELS=configs/labels_binary.json OUT=outputs_binary CTX=120 sbatch --partition=gpu --gres=gpu:1 scripts/run.sbatch /scratch/.../videos/testing/P07/p07-video1914949190.mp4 10 10
 ```
 
 Smoke test before a long run (15 windows, enough to fill the 12-window context):
 
 ```bash
-LABELS=labels_binary.json CTX=120 sbatch --qos=normal run_test.sbatch /scratch/.../videos/testing/P07/p07-video1914949190.mp4 15
+LABELS=configs/labels_binary.json CTX=120 sbatch --qos=normal scripts/run_test.sbatch /scratch/.../videos/testing/P07/p07-video1914949190.mp4 15
 ```
 
 Check the log for `cuda available: True`, the GPU model and memory, and, with context on, that each `desc` reads as a literal description.
 
-`submit_binary.sh` submits the binary runs for the three participants of one split at 10, 20 and 30 s windows. `SPLIT` picks the split: `testing` (default) or `validation`, e.g. `SPLIT=validation bash submit_binary.sh`. It also queues one evaluation job per window size, chained with `--dependency=afterok` so it starts only after that window size's labeling jobs finish, and cancelled if one of them fails. Only each video's study-task span is labeled and scored. `WHOLE=1` does whole videos instead. Evaluation results go to `eval_binary_<split>_w<W>/` (`..._whole` with `WHOLE=1`). `DRY=1 bash submit_binary.sh` prints the commands without submitting.
+`submit_binary.sh` submits the binary runs for the three participants of one split at 10, 20 and 30 s windows. `SPLIT` picks the split: `testing` (default) or `validation`, e.g. `SPLIT=validation bash scripts/submit_binary.sh`. It also queues one evaluation job per window size, chained with `--dependency=afterok` so it starts only after that window size's labeling jobs finish, and cancelled if one of them fails. Only each video's study-task span is labeled and scored. `WHOLE=1` does whole videos instead. Evaluation results go to `eval_binary_<split>_w<W>/` (`..._whole` with `WHOLE=1`). `DRY=1 bash scripts/submit_binary.sh` prints the commands without submitting.
 
 Direct invocation, without Slurm:
 
 ```bash
-python label_video.py --video video.mp4 --labels labels_binary.json --window-sec 10 --stride-sec 5 --context-sec 120 --out-dir outputs_binary
-python aggregate.py --windows outputs_binary/video_w10_s5_ctx120.windows.jsonl --labels labels_binary.json --smooth-sec 3 --min-segment-sec 5
+python src/label_video.py --video video.mp4 --labels configs/labels_binary.json --window-sec 10 --stride-sec 5 --context-sec 120 --out-dir outputs_binary
+python src/aggregate.py --windows outputs_binary/video_w10_s5_ctx120.windows.jsonl --labels configs/labels_binary.json --smooth-sec 3 --min-segment-sec 5
 ```
 
 ### Evaluating
 
 ```bash
-python evaluate_binary.py \
+python src/evaluate_binary.py \
   --pair P07 /scratch/.../videos/testing/P07/P7.eaf /scratch/.../qwen_video_labeler/outputs_binary/<video>_w10_s10.windows.jsonl \
   --pair P69 /scratch/.../videos/testing/P69/P69.eaf /scratch/.../qwen_video_labeler/outputs_binary/<video>_w10_s10.windows.jsonl \
   --out-dir /scratch/.../qwen_video_labeler/eval_binary_testing_w10
@@ -263,7 +272,7 @@ Results go to the `--out-dir`: `metrics.txt`, `windows_joined.csv` (one row per 
 | `--describe-tokens` | 60 | Maximum length of each window description. |
 | `--max-windows` | none | Only process the first N pending windows (smoke tests). |
 | `--min-window-sec` | 1 | Trailing windows shorter than this are dropped. |
-| `--spans` | `task_spans.csv` | Study-task span per video. Only the span is labeled. |
+| `--spans` | `configs/task_spans.csv` | Study-task span per video. Only the span is labeled. |
 | `--whole-video` | off | Ignore the span file and label the whole video. |
 | `--smooth-sec` (aggregate) | 0 | Moving average over probabilities. |
 | `--min-segment-sec` (aggregate) | 0 | Short segments are absorbed into a neighbor. |

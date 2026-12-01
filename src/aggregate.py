@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+from pathlib import Path
 import math
 
 import numpy as np
@@ -15,7 +16,7 @@ def hms(t):
 def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--windows", required=True, help="*.windows.jsonl from label_video.py")
-    p.add_argument("--labels", default="labels.json")
+    p.add_argument("--labels", default=str(Path(__file__).resolve().parent.parent / "configs" / "labels.json"))
     p.add_argument("--out-prefix", default=None, help="defaults to the windows path minus .windows.jsonl")
     p.add_argument("--bin-sec", type=float, default=1.0)
     p.add_argument("--smooth-sec", type=float, default=0.0, help="moving-average width over probabilities (0 = off)")

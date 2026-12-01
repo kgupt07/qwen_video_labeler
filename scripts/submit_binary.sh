@@ -1,12 +1,12 @@
 #!/bin/bash
 # Submit binary (on/off task) labeling for every video at every window size, then one evaluation job per
 # window size that starts only after that window size's three labeling jobs all finish OK.
-# usage (from the login node):  bash submit_binary.sh
-#   SPLIT=validation bash submit_binary.sh   -> run the validation videos instead of testing (default)
-#   WHOLE=1 bash submit_binary.sh            -> label and score whole videos, ignoring task_spans.csv
-#   DRY=1 bash submit_binary.sh              -> print the sbatch commands without submitting
-#   GPU=a40 bash submit_binary.sh            -> force one GPU type for every window size (Slurm --constraint)
-#   WINDOWS="20 30" bash submit_binary.sh    -> only these window sizes
+# usage (from the login node):  bash scripts/submit_binary.sh
+#   SPLIT=validation bash scripts/submit_binary.sh   -> run the validation videos instead of testing (default)
+#   WHOLE=1 bash scripts/submit_binary.sh            -> label and score whole videos, ignoring task_spans.csv
+#   DRY=1 bash scripts/submit_binary.sh              -> print the sbatch commands without submitting
+#   GPU=a40 bash scripts/submit_binary.sh            -> force one GPU type for every window size (Slurm --constraint)
+#   WINDOWS="20 30" bash scripts/submit_binary.sh    -> only these window sizes
 # By default only each video's study task (task_spans.csv) is labeled and scored; videos with no row run whole.
 # GPU choice: the 7B model is ~16 GB, so it does not fit on the 16 GB V100s (it gets offloaded to CPU, which is
 # slow, and 20/30 s windows ran out of GPU memory there). 10/20 s windows run on an A40 (48 GB) or A30 (24 GB),
@@ -41,7 +41,7 @@ cd "$REPO"
 mkdir -p logs "$OUT"
 EVAL_TAG=${WHOLE:+_whole}
 TAGS=()   # per video: "_task" if its windows file is span-restricted
-for i in "${!NAMES[@]}"; do TAGS+=("$(python3 spans.py tag "$(basename "${VIDEOS[$i]}")" ${WHOLE:+--whole})"); done
+for i in "${!NAMES[@]}"; do TAGS+=("$(python3 src/spans.py tag "$(basename "${VIDEOS[$i]}")" ${WHOLE:+--whole})"); done
 
 for i in "${!NAMES[@]}"; do
   for f in "$DATA/${VIDEOS[$i]}.mp4" "$DATA/${EAFS[$i]}"; do
@@ -54,7 +54,7 @@ submit() { if [ -n "$DRY" ]; then echo "sbatch $*" >&2; echo 0; else sbatch --pa
 for W in "${WINDOWS[@]}"; do
   ids=()
   for i in "${!NAMES[@]}"; do
-    id=$(LABELS=labels_binary.json OUT=$OUT WHOLE=$WHOLE submit --partition=gpu --gres=gpu:1 --constraint="$(gpu_for "$W")" --mem="$MEM" run.sbatch "$DATA/${VIDEOS[$i]}.mp4" "$W")
+    id=$(LABELS=configs/labels_binary.json OUT=$OUT WHOLE=$WHOLE submit --partition=gpu --gres=gpu:1 --constraint="$(gpu_for "$W")" --mem="$MEM" scripts/run.sbatch "$DATA/${VIDEOS[$i]}.mp4" "$W")
     ids+=("$id")
     span="whole video"; [ -n "${TAGS[$i]}" ] && span="task span"
     echo "w${W} ${NAMES[$i]} [$span] -> job $id"
@@ -70,6 +70,6 @@ for W in "${WINDOWS[@]}"; do
   eid=$(submit --dependency=afterok:$dep --kill-on-invalid-dep=yes \
         --account=scholar --partition=cpu \
         --output=logs/eval-$SPLIT-w$W$EVAL_TAG-%j.out \
-        --wrap "cd $REPO && source $VENV/bin/activate && python evaluate_binary.py $pairs ${WHOLE:+--whole-video} --out-dir $REPO/eval_binary_${SPLIT}_w$W$EVAL_TAG")
+        --wrap "cd $REPO && source $VENV/bin/activate && python src/evaluate_binary.py $pairs ${WHOLE:+--whole-video} --out-dir $REPO/eval_binary_${SPLIT}_w$W$EVAL_TAG")
   echo "w${W} $SPLIT eval -> job $eid (waits for $dep)"
 done
