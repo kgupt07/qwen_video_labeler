@@ -18,8 +18,13 @@ OUT=${OUT:-outputs}              # override with: OUT=outputs_binary sbatch ...
 LABELS=${LABELS:-labels.json}    # override with: LABELS=labels_binary.json sbatch ...
 CTX=${CTX:-0}                    # seconds of text history; override with: CTX=120 sbatch ... (0 = off)
 WHOLE=${WHOLE:-}                 # default: label only the study task from task_spans.csv; WHOLE=1 sbatch ... = whole video
+REUSE=${REUSE:-}                 # REUSE=old.windows.jsonl: context from saved descriptions, no describe pass (needs CTX)
+DESCONLY=${DESCONLY:-}           # DESCONLY=1: describe pass only, no labels (and no aggregate step)
+RUNTAG=${RUNTAG:-}               # extra filename tag, e.g. RUNTAG=_newdesc
 SUFFIX=""
 if [ "$CTX" != "0" ]; then SUFFIX="_ctx$CTX"; fi
+if [ -n "$DESCONLY" ]; then SUFFIX+="_desconly"; fi
+SUFFIX+="$RUNTAG"
 SUFFIX+=$(python3 spans.py tag "$(basename "${VIDEO%.*}")" ${WHOLE:+--whole})   # "_task" when a span applies
 
 set -e                                          # stop if any step fails, so aggregate never runs on stale files
@@ -30,7 +35,8 @@ export HF_HOME=/scratch/scholar/gupt1131/hf_cache
 export HF_HUB_OFFLINE=1                         # compute nodes often have no internet; pre-download on the login node
 
 python label_video.py --video "$VIDEO" --window-sec "$WINDOW" --stride-sec "$STRIDE" --labels "$LABELS" --context-sec "$CTX" --out-dir "$OUT" \
-    ${WHOLE:+--whole-video}
+    ${WHOLE:+--whole-video} ${REUSE:+--reuse-desc "$REUSE"} ${DESCONLY:+--describe-only} ${RUNTAG:+--run-tag "$RUNTAG"}
+[ -n "$DESCONLY" ] && exit 0                   # descriptions only: nothing to aggregate
 python aggregate.py --windows "$OUT/$(basename "${VIDEO%.*}")_w${WINDOW}_s${STRIDE}${SUFFIX}.windows.jsonl" --labels "$LABELS" \
     --smooth-sec 3 --min-segment-sec 5
 

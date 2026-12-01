@@ -133,7 +133,7 @@ The first windows get less than a full history, and window 0 gets none. With an 
 
 The human `.eaf` files give the ground truth. Scoring is per window: the merged segments from `aggregate.py` are not scored. Each model window is compared with a human label derived for the same time span:
 
-- **On/off task (`evaluate_binary.py`).** Any annotation, whatever its code, is off task. Anything unannotated is on task. A window is off task if annotations cover at least half of it (a tie counts as off task). Model ids map `A` to on task and `B` to off task.
+- **On/off task (`evaluate_binary.py`).** Any annotation, whatever its code, is off task. Anything unannotated is on task. A window is off task if annotations cover at least half of it (a tie counts as off task). Model ids map `A` to on task and `B` to off task. The model calls a window off task when its P(off) is above `--off-threshold` (default 0.7; 0.5 gives the plain argmax). This is applied at evaluation time, so changing it needs no new model run.
 - **Four labels (`evaluate.py`).** The human label is the one covering the most seconds of the window; unannotated time is `NONE`. Model ids `A, B, C, D` map to `B0, D0, D1, NONE`.
 
 Both report the same set of numbers:
@@ -168,7 +168,8 @@ All runs use the binary labels (on task vs off task). In this section, "off-task
 | Nov 16–17 | testing (P06, P07, P69), whole video | 10 s windows, with and without overlap (5 s stride) | Weak: kappa about 0.1, accuracy 74%, below the always-say-on-task baseline (93%). Overlap didn't help. |
 | Nov 22 | validation (P34, P48, P61), study-task span only | 10, 20 and 30 s windows, no overlap | Window size barely matters. Kappa 0.22, 0.23 and 0.20. |
 | Nov 22 | validation, task span | 20 s windows at 20, 15, 10 and 5 s strides (0–75% overlap) | Overlap doesn't help. Every stride lands at kappa 0.22–0.23. A 5 s stride costs 4 times the GPU time for nothing. |
-| Nov 23 | validation, task span | 20 s windows, no overlap, 2 minutes of text context (`CTX=120`) | Running. Results go to `eval_binary_validation_w20_ctx120_persec/`. |
+| Nov 23 | validation, task span | 20 s windows, no overlap, 2 minutes of text context (`CTX=120`) | Best so far: kappa 0.29 (from 0.23), off-task time 34 min instead of 64. `eval_binary_validation_w20_ctx120_persec/` |
+| Nov 24 | validation, task span | same run, off-task cutoff raised from 0.5 to 0.7 (no rerun) | Kappa 0.33, off-task time 18 min against the coders' 22. Catches fewer breaks (34%), but 40% of flags are right. `eval_binary_validation_w20_ctx120_th07_persec/` |
 
 Limiting labeling and scoring to the study-task span (`task_spans.csv`) came in between the two splits. The testing and validation numbers are therefore not directly comparable.
 
@@ -184,7 +185,8 @@ Every second of the three task spans (21,900 s in total) is scored, so every run
 | 20 s / 10 s | 84% | 57% | 20% | 0.30 | 0.23 | 62 |
 | 20 s / 5 s | 83% | 57% | 19% | 0.29 | 0.22 | 64 |
 | 30 s / 30 s | 82% | 56% | 18% | 0.27 | 0.20 | 68 |
-| 20 s / 20 s + context | running | | | | | |
+| 20 s / 20 s + context | 90% | 44% | 28% | 0.34 | 0.29 | 34 |
+| 20 s / 20 s + context, cutoff 0.7 | 93% | 34% | 40% | 0.36 | 0.33 | 18 |
 
 ### Takeaways
 

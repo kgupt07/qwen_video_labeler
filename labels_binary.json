@@ -2,11 +2,11 @@
   {
     "id": "A",
     "name": "On task",
-    "description": "The person is working on the study task: reading, writing, typing, or looking at the task material or the task screen (laptop, tablet or similar device)."
+    "description": "The person is seated at their work area and working on the study task with their own laptop or their own tablet in front of them: reading, writing, typing, using a stylus, or looking at that screen or the task papers. Short glances away and pauses to think while still seated at the work area also count as on task."
   },
   {
     "id": "B",
     "name": "Off task",
-    "description": "The person is not working on the task: taking a break, using a phone or another unrelated device or website, talking to someone, eating or drinking, looking away from the task, or otherwise distracted."
+    "description": "Any of these: using or looking at a phone, even briefly; using the separate tablet at the side of the desk (used after the robot interaction; this is a scheduled break); out of the chair or out of the frame; talking to someone; eating or drinking."
   }
 ]

@@ -2,7 +2,8 @@
 
 Ground truth: any annotated interval is OFF_TASK, all unannotated time is ON_TASK. A model window [start, end)
 is OFF_TASK if annotated time covers at least half of it (a tie counts as OFF_TASK), otherwise ON_TASK.
-The model's ids are mapped A -> ON_TASK, B -> OFF_TASK (see labels_binary.json).
+The model's ids are mapped A -> ON_TASK, B -> OFF_TASK (see labels_binary.json). The model calls a window (or a
+second) OFF_TASK when P(off) > --off-threshold (default 0.7); 0.5 reproduces the plain argmax (ties go to ON_TASK).
 
 usage:
   python evaluate_binary.py --pair P07 testing/P07/P7.eaf outputs_binary/p07-video..._w10_s10.windows.jsonl \
@@ -42,6 +43,9 @@ def parse_args():
                    help="also score on a 1 s timeline: each second gets the mean probability of the windows covering "
                         "it (aggregate.py's build_timeline, no smoothing) and is compared with the human label for "
                         "that second. Same ground truth for every window size and stride.")
+    p.add_argument("--off-threshold", type=float, default=0.7,
+                   help="call a window/second OFF_TASK when P(off) > this (0.5 = plain argmax). 0.7 was the best "
+                        "off-task F1 on the validation set with 2 min of text context.")
     p.add_argument("--out-dir", default="eval_binary_out")
     return p.parse_args()
 
@@ -86,7 +90,15 @@ def union_len(ivs, a, b):
     return total
 
 
-def join_windows(name, rows, jsonl_path, spans_by_p, whole, log):
+def model_label(r, th):
+    """OFF_TASK if the window's P(off) > th; falls back to the saved argmax if probabilities are missing."""
+    p_off = (r.get("probs") or {}).get(OFF_ID)
+    if p_off is None:
+        return MODEL_TO_CLASS[r["pred"]]
+    return "OFF_TASK" if p_off > th else "ON_TASK"
+
+
+def join_windows(name, rows, jsonl_path, spans_by_p, whole, log, th):
     all_iv = [(s, e) for s, e, _ in rows]
     by_sub = {k: [(s, e) for s, e, sub in rows if sub == k] for k in SUBTYPES}
     recs = {}
@@ -106,7 +118,7 @@ def join_windows(name, rows, jsonl_path, spans_by_p, whole, log):
                     "true": "OFF_TASK" if off >= on else "ON_TASK",
                     "purity": max(on, off) / (b - a),
                     "subtype": max(SUBTYPES, key=lambda k: sub_cov[k]) if off > 0 else "",
-                    "pred": MODEL_TO_CLASS[r["pred"]],
+                    "pred": model_label(r, th),
                     "p_off": (r.get("probs") or {}).get(OFF_ID, np.nan)})
     return pd.DataFrame(out)
 
@@ -128,9 +140,9 @@ def restrict_to_span(name, recs, spans_by_p, whole, out):
     return kept
 
 
-def per_second(name, rows, jsonl_path, spans_by_p, whole):
-    """One row per second covered by a scored window. The model's label for a second is the argmax of the mean
-    window probabilities over it; with non-overlapping windows that is just the label of the window holding it.
+def per_second(name, rows, jsonl_path, spans_by_p, whole, th):
+    """One row per second covered by a scored window. The model's label for a second is OFF_TASK when the mean
+    window P(off) over it is > th; with non-overlapping windows that is just the label of the window holding it.
     A second is OFF_TASK for the human if annotations cover at least half of it."""
     recs = {}
     for line in open(jsonl_path):
@@ -147,10 +159,11 @@ def per_second(name, rows, jsonl_path, spans_by_p, whole):
     for i in np.flatnonzero(covered):
         t = b0 + i
         off = union_len(all_iv, t, t + 1)
+        p_off = P[i, ids.index(OFF_ID)]
         out.append({"participant": name, "sec": t,
                     "true": "OFF_TASK" if off >= 0.5 else "ON_TASK",
-                    "pred": MODEL_TO_CLASS[ids[int(P[i].argmax())]],
-                    "p_off": P[i, ids.index(OFF_ID)]})
+                    "pred": "OFF_TASK" if p_off > th else "ON_TASK",
+                    "p_off": p_off})
     return pd.DataFrame(out)
 
 
@@ -218,7 +231,7 @@ def summary(title, d, out, extras=False):
                 rows.append({"threshold": round(th, 1), "precision": p_, "recall": r_,
                              "f1": 2 * p_ * r_ / (p_ + r_) if p_ == p_ and r_ == r_ and p_ + r_ else np.nan})
             out += ["", "OFF_TASK precision/recall if you call a window off-task when P(off) >= threshold "
-                        "(argmax is roughly 0.5):", pd.DataFrame(rows).round(3).to_string(index=False)]
+                        "(0.5 is roughly the plain argmax):", pd.DataFrame(rows).round(3).to_string(index=False)]
     return cm
 
 
@@ -226,6 +239,7 @@ def main():
     a = parse_args()
     out, frames, sec_frames = [], [], []
     spans_by_p = {} if a.whole_video else load_spans(a.spans)[0]
+    out.append(f"model calls OFF_TASK when P(off) > {a.off_threshold:g}")
     for name, eaf, jsonl in a.pair:
         rows, values, tiers, empty = load_eaf(eaf, a.tier, a.eaf_offset_sec)
         out.append(f"{name}: {len(rows)} annotations (all counted as OFF_TASK) from tiers {dict(tiers)}")
@@ -236,9 +250,9 @@ def main():
             out.append(f"  WARNING: {empty} annotations had empty text and were skipped")
         if not rows:
             out.append("  WARNING: no usable annotations found")
-        frames.append(join_windows(name, rows, jsonl, spans_by_p, a.whole_video, out))
+        frames.append(join_windows(name, rows, jsonl, spans_by_p, a.whole_video, out, a.off_threshold))
         if a.per_second:
-            sec_frames.append(per_second(name, rows, jsonl, spans_by_p, a.whole_video))
+            sec_frames.append(per_second(name, rows, jsonl, spans_by_p, a.whole_video, a.off_threshold))
     data = pd.concat(frames, ignore_index=True)
 
     Path(a.out_dir).mkdir(exist_ok=True)

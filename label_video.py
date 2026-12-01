@@ -27,8 +27,13 @@ from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
 from spans import DEFAULT_SPANS, TASK_TAG, hms, span_for_video
 
 DESCRIBE_PROMPT = (
-    "In one or two short sentences, describe what the person in this clip is doing and what they are looking at. "
-    "Describe only what is visible. Do not guess their intent and do not judge their behavior."
+    "Fill in exactly these four lines about the person in this clip, and write nothing else:\n"
+    "Person: in chair / standing / not visible\n"
+    "Hands: <what the hands are touching or holding>\n"
+    "Eyes: <what they are looking at>\n"
+    "Device in use: own laptop (in front) / own tablet (in front) / tablet at side of desk / phone / none\n\n"
+    "Rules: report only what is visible. Never use the words possibly, appears, seems or likely. Never say why "
+    "they are doing it or whether it is work. If you cannot tell, write unclear."
 )
 
 
@@ -44,7 +49,14 @@ def parse_args():
     p.add_argument("--max-pixels", type=int, default=360 * 420)
     p.add_argument("--context-sec", type=float, default=0.0,
                    help="seconds of text history (descriptions of earlier windows) given with each window; 0 = off")
-    p.add_argument("--describe-tokens", type=int, default=60, help="max length of each window description")
+    p.add_argument("--describe-tokens", type=int, default=80, help="max length of each window description")
+    p.add_argument("--reuse-desc", default=None, metavar="WINDOWS_JSONL",
+                   help="build the context from the 'desc' fields saved in this earlier windows.jsonl instead of "
+                        "running the describe pass (needs --context-sec; the window grid must match)")
+    p.add_argument("--describe-only", action="store_true",
+                   help="only run the describe pass and save each window's 'desc' (no labels); its output can be "
+                        "fed back with --reuse-desc")
+    p.add_argument("--run-tag", default="", help="extra tag added to the output filename, e.g. _newdesc")
     p.add_argument("--max-windows", type=int, default=None, help="only process the first N pending windows (smoke tests)")
     p.add_argument("--min-window-sec", type=float, default=1.0, help="drop trailing windows shorter than this")
     p.add_argument("--spans", default=DEFAULT_SPANS, help="study-task spans per video (participant,video,start,end)")
@@ -77,10 +89,11 @@ def build_context(history, start, window, k):
     if not lines:
         return ""
     return (
-        "Background for reference only: what the person was doing in the preceding clips of this same recording "
-        "(oldest first, from short descriptions of each clip):\n"
+        "Background notes on the preceding clips of this same recording, oldest first. They were written "
+        "automatically and may be wrong:\n"
         + "\n".join(lines)
-        + "\n\nNow judge ONLY the current clip (the video in this message). Use the background just to understand the situation."
+        + "\n\nUse these notes only to know where the devices are and whether a break is already going on. "
+        "Judge ONLY the current clip (the video in this message), from what you see in it."
     )
 
 
@@ -145,7 +158,8 @@ def describe_clip(model, processor, frames, sample_fps, max_pixels, max_new_toke
     out = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
     new_tokens = out[:, inputs.input_ids.shape[1]:]
     text = processor.batch_decode(new_tokens, skip_special_tokens=True)[0]
-    return " ".join(text.split())
+    lines = [" ".join(l.split()) for l in text.splitlines() if l.strip()]   # keep the template's lines apart
+    return " | ".join(lines)
 
 
 def main():
@@ -154,6 +168,10 @@ def main():
     labels = json.load(open(a.labels))
     ids = [l["id"] for l in labels]
     k = max(1, int(round(a.context_sec / a.window_sec))) if a.context_sec > 0 else 0   # windows of history
+    if a.reuse_desc and not k:
+        raise SystemExit("--reuse-desc needs --context-sec > 0")
+    if a.describe_only and (k or a.reuse_desc):
+        raise SystemExit("--describe-only takes no --context-sec or --reuse-desc")
 
     cap = cv2.VideoCapture(a.video)
     fps = cap.get(cv2.CAP_PROP_FPS)
@@ -178,9 +196,18 @@ def main():
     out_dir = Path(a.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     ctx_tag = f"_ctx{a.context_sec:g}" if k else ""
-    out_path = out_dir / f"{stem}_w{a.window_sec:g}_s{stride:g}{ctx_tag}{task_tag}.windows.jsonl"
+    mode_tag = "_desconly" if a.describe_only else ""
+    out_path = out_dir / f"{stem}_w{a.window_sec:g}_s{stride:g}{ctx_tag}{mode_tag}{a.run_tag}{task_tag}.windows.jsonl"
 
     done, history = set(), {}   # history: window end time -> description, rebuilt from the file on resume
+    if a.reuse_desc:
+        for line in open(a.reuse_desc):
+            r = json.loads(line)
+            if r.get("desc"):
+                history[round(r["end"], 3)] = r["desc"]
+        missing = sum(round(e, 3) not in history for _, e in windows)
+        print(f"reusing {len(history)} descriptions from {a.reuse_desc}"
+              + (f"; WARNING: {missing} of {len(windows)} windows have none" if missing else ""), flush=True)
     if out_path.exists():
         for line in open(out_path):
             r = json.loads(line)
@@ -215,11 +242,21 @@ def main():
                 print(f"no frames for {s}-{e}, skipping", flush=True)
                 continue
             rec = {"start": s, "end": e}
+            if a.describe_only:
+                rec["desc"] = describe_clip(model, processor, frames, a.sample_fps, a.max_pixels, a.describe_tokens)
+                f.write(json.dumps(rec) + "\n")
+                f.flush()
+                if n % 20 == 0:
+                    print(f"[{n + 1}/{len(todo)}] {s:.0f}-{e:.0f}s | {rec['desc'][:120]}", flush=True)
+                continue
             context = ""
             if k:
                 context = build_context(history, s, a.window_sec, k)
-                desc = describe_clip(model, processor, frames, a.sample_fps, a.max_pixels, a.describe_tokens)
-                history[round(e, 3)] = desc
+                if a.reuse_desc:
+                    desc = history.get(round(e, 3), "")
+                else:
+                    desc = describe_clip(model, processor, frames, a.sample_fps, a.max_pixels, a.describe_tokens)
+                    history[round(e, 3)] = desc
                 rec["desc"] = desc
                 rec["context"] = context
             probs = score_clip(model, processor, frames, prompt, a.sample_fps, a.max_pixels, letter_ids, context)

@@ -1,0 +1,26 @@
+21900 seconds compared, 1297 off task per the coders (21.6 min)
+runs: A = eval_binary_validation_w20_persec, B = eval_binary_validation_w20_ctx120_persec, C = eval_binary_validation_w20_v2_C_persec, D = eval_binary_validation_w20_v2_D_persec, E = eval_binary_validation_w20_v2_E_persec
+
+== POOLED ==
+      AP  kappa@0.5  kappa@0.6  kappa@0.7  recall@0.7  precision@0.7  model_off_min@0.7  human_off_min
+A  0.271      0.233      0.244      0.298       0.431          0.291             32.000         21.617
+B  0.282      0.293      0.309      0.326       0.335          0.395             18.333         21.617
+C  0.365      0.326      0.355      0.393       0.358          0.516             15.000         21.617
+D  0.322      0.327      0.300      0.306       0.264          0.462             12.333         21.617
+E  0.449      0.332      0.358      0.395       0.309          0.647             10.333         21.617
+
+== PER PARTICIPANT (AP / kappa@0.7) ==
+              A AP  A k@0.7   B AP  B k@0.7   C AP  C k@0.7   D AP  D k@0.7   E AP  E k@0.7
+participant                                                                                
+P34          0.345    0.375  0.423    0.321  0.567    0.482  0.631    0.325  0.712    0.431
+P48          0.086    0.073  0.099    0.122  0.161    0.120  0.126    0.059  0.192    0.080
+P61          0.839    0.620  0.842    0.846  0.644    0.620  0.793    0.645  0.834    0.846
+
+== DIFFERENCE FROM A (paired bootstrap, 76 chunks of 5 min, 2000 resamples) ==
+value = observed difference; [95% range]; share of resamples where the run beats the reference
+                               AP                    kappa@0.5                    kappa@0.7
+run                                                                                        
+B     +0.012 [-0.052, +0.064] 69%  +0.060 [-0.009, +0.123] 95%  +0.028 [-0.073, +0.107] 73%
+C     +0.095 [-0.016, +0.168] 95%  +0.093 [+0.012, +0.161] 99%  +0.095 [-0.048, +0.198] 91%
+D     +0.052 [-0.052, +0.157] 83%  +0.094 [-0.037, +0.196] 91%  +0.008 [-0.141, +0.120] 51%
+E    +0.178 [+0.038, +0.293] 100%  +0.098 [-0.054, +0.213] 90%  +0.097 [-0.075, +0.219] 86%
