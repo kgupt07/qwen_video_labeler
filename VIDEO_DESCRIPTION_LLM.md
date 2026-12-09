@@ -105,3 +105,45 @@ sbatch run_pose_llm.sbatch "$TEST_TEXT_RUN" "$TEXT_MODEL" full
 
 Open `"$TEST_TEXT_RUN/comparison.json"` after the classifier completes. These
 recordings support a matched comparison with the prior models.
+
+## Quick comparison on Khushi’s exact task spans
+
+The comparison uses P34/P48/P61 and 21,900 task seconds. Reuse Khushi’s structured
+description JSONLs and the exact EAF copies used in her report. The paths below
+are from her original submission script. Set the directory variables to your own
+accessible copies if these paths are unavailable. Each input must contain the
+original 20-second task grid. The whole-video notes from our earlier P34/P61 run
+use a different time grid.
+
+```bash
+cd ~/qwen_video_labeler
+git pull --ff-only origin videoDescriptionLLM
+source .venv-pose-llm/bin/activate
+PEER_REPO="$(cd ../qwen_description_source && pwd)"
+PEER_NOTES=/scratch/scholar/gupt1131/qwen_video_labeler/outputs_binary_v2
+PEER_EAFS=/scratch/scholar/gupt1131/videos/validation
+SCRATCH_PROJECT=$(python -c 'import json; print(json.load(open("scholar_paths.json"))["scratch"])')
+TEXT_MODEL=$(python -c 'import json; print(json.load(open("pose_llm_model.json"))["path"])')
+MATCH_RUN="$SCRATCH_PROJECT/runs/video_description_peer_task_v1"
+
+python -m mp_pipeline.peer_description_comparison prepare --peer-repo "$PEER_REPO" \
+  --run-dir "$MATCH_RUN" --validation-run "$SCRATCH_PROJECT/runs/video_description_llm_v1" \
+  --pair P34 "$PEER_EAFS/P34/P34.eaf" "$PEER_NOTES/p34-video1752911593_w20_s20_desconly_task.windows.jsonl" \
+  --pair P48 "$PEER_EAFS/P48/P48.eaf" "$PEER_NOTES/p48-video1089202374_w20_s20_desconly_task.windows.jsonl" \
+  --pair P61 "$PEER_EAFS/P61/P61.eaf" "$PEER_NOTES/p61-video1756499158_w20_s20_desconly_task.windows.jsonl" &&
+sbatch run_pose_llm.sbatch "$MATCH_RUN" "$TEXT_MODEL" infer
+```
+
+Preparation should report 1,096 clips. After the GPU job completes, run the next
+command using a Python environment with NumPy and pandas. It uses the peer
+evaluator and writes metrics at the text pipeline’s original 0.50 cutoff and at
+the report’s 0.70 cutoff. Comparing preset cutoffs avoids a new tuning sweep.
+
+```bash
+python -m mp_pipeline.peer_description_comparison evaluate \
+  --peer-repo "$PEER_REPO" --run-dir "$MATCH_RUN"
+```
+
+Read `$MATCH_RUN/eval_at_0.5/metrics.txt` and `$MATCH_RUN/eval_at_0.7/metrics.txt`.
+In each file, use the per-second results when comparing with the report. The two
+pipelines differ in what the classifier receives and in the classifier itself.

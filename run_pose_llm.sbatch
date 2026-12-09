@@ -21,10 +21,12 @@ export TOKENIZERS_PARALLELISM=false
 PYTHON=.venv-pose-llm/bin/python
 if [[ "$MODE" == smoke ]]; then
     "$PYTHON" -u -m mp_pipeline.pose_llm infer --run-dir "$RUN_DIR" --model-dir "$MODEL_DIR" --max-new-windows 20
+elif [[ "$MODE" == infer ]]; then
+    "$PYTHON" -u -m mp_pipeline.pose_llm infer --run-dir "$RUN_DIR" --model-dir "$MODEL_DIR"
 elif [[ "$MODE" == full ]]; then
     "$PYTHON" -u -m mp_pipeline.pose_llm infer --run-dir "$RUN_DIR" --model-dir "$MODEL_DIR"
     "$PYTHON" -u -m mp_pipeline.pose_llm evaluate --run-dir "$RUN_DIR"
 else
-    echo 'Mode must be smoke or full' >&2
+    echo 'Mode must be smoke, infer, or full' >&2
     exit 2
 fi
