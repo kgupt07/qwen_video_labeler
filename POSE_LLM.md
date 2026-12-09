@@ -2,8 +2,8 @@
 
 Branch: `medipPipeLLM`. First run: `pose_llm_experiment06`.
 
-**Status: implemented and locally tested with synthetic data; real GPU inference and
-research results are pending.** This is a zero-shot inference experiment, not training
+**Status: implemented and locally tested with synthetic data; the P34/P61 baseline has run on Scholar.
+The matched P8/P39/P71 run is ready to submit.** This is a zero-shot inference experiment, not training
 or fine-tuning. It tests whether an instruction-following text model can classify
 existing pose measurements as on/off task. It does not establish that MediaPipe in
 general is sufficient or insufficient for the problem.
@@ -28,9 +28,9 @@ general is sufficient or insufficient for the problem.
 - The full system prompt lives in `mp_pipeline/pose_llm_features.py` and is copied to
   `prompt.txt` for the run. Missing values are null, never interpreted as no movement
   or automatically as off-task. Speeds do not bridge missing frames.
-- Preparation permits **P34/P61 validation only**. It never opens training/test caches
-  or their annotations. Validation references are copied for the separate evaluation
-  step and are never included in LLM messages.
+- Preparation defaults to **P34/P61 validation**. The explicit test mode below selects
+  P8/P39/P71. Only the selected caches and references are opened. The references are
+  copied for evaluation and are never included in LLM messages.
 - Fixed decision threshold 0.50, overlap-weighted one-second timelines, no smoothing.
   Report per-participant and pooled duration precision/recall/F1, accuracy,
   always-on-task accuracy, false-alarm and missed-off-task minutes, and exact/5s events.
@@ -179,3 +179,31 @@ tokenizer/model/GPU combination must pass the Scholar smoke before the full run.
 - [Official Qwen2.5-3B-Instruct model card](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct)
 - [Transformers 4.57.1 Qwen2 API](https://huggingface.co/docs/transformers/v4.57.1/model_doc/qwen2)
 - Historical comparisons: `EXPERIMENT_LOG.md`, `STGCN_EXPANDED.md`, `BALANCED_STGCN.md`.
+
+## Matched comparison on P8/P39/P71
+
+Use the completed P34/P61 run and the same Scholar environment and model snapshot.
+The new run records the source validation report hash and checks that the model
+files, prompt, feature code, extraction, environment, and scoring settings match.
+P8/P39/P71 were previously inspected and support comparison with the two expanded
+ST-GCN runs. Use new participants for a fresh estimate of generalization.
+
+```bash
+cd ~/qwen_video_labeler
+git pull --ff-only origin medipPipeLLM
+source .venv-pose-llm/bin/activate
+
+VAL_RUN=$(python -c 'import json; from pathlib import Path; print(Path(json.load(open("scholar_paths.json"))["scratch"]) / "runs" / "pose_llm_experiment06")')
+MODEL_DIR=$(python -c 'import json; print(json.load(open("pose_llm_model.json"))["path"])')
+TEST_RUN="${VAL_RUN}_test"
+
+python -m mp_pipeline.pose_llm prepare --split test --validation-run "$VAL_RUN" --run-dir "$TEST_RUN" &&
+sbatch run_pose_llm.sbatch "$TEST_RUN" "$MODEL_DIR" full
+```
+
+Use the new job ID with `sacct`. After completion, read `"$TEST_RUN/comparison.json"`.
+Compare pooled off-task F1 and false alarms with the prior natural ST-GCN
+(6.54%, 23.13 minutes) and balanced ST-GCN (13.58%, 69.10 minutes). Check
+participant-level metrics to see whether performance depends on one recording.
+If GPU inference is interrupted, submit the same full command again to resume
+from the prepared run.

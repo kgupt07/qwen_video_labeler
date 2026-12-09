@@ -1,4 +1,4 @@
-"""Prepare, score, and evaluate a validation-only pose-to-text-LLM baseline."""
+"""Prepare, score, and evaluate a pose-to-text-LLM baseline."""
 import argparse
 import importlib.metadata
 import json
@@ -27,14 +27,53 @@ def code_hashes():
             ['pose_llm.py', 'pose_llm_features.py', 'data.py', 'evaluate.py', 'event_timing.py']}
 
 
-def prepare(settings, run_dir):
+def validation_protocol(run_dir, manifest_hash, hashes):
+    source = Path(run_dir)
+    config = json.loads((source / 'prepared.json').read_text())
+    inference = json.loads((source / 'inference.json').read_text())
+    report = json.loads((source / 'comparison.json').read_text())
+    if (report['split'] != 'validation' or report['test_loaded'] or
+            report['runtime']['windows'] != config['windows'] or
+            {row['id'] for row in config['recordings']} != {'P34', 'P61'} or
+            report['prepared_sha256'] != digest(source / 'prepared.json') or
+            report['inference_sha256'] != digest(source / 'inference.json') or
+            inference['prepared_sha256'] != report['prepared_sha256']):
+        raise ValueError('Use the completed P34/P61 validation run.')
+    if (config['manifest_sha256'] != manifest_hash or config['schema'] != SCHEMA or
+            (config['window_sec'], config['stride_sec'], config['threshold']) != (10., 5., .5) or
+            (source / 'prompt.txt').read_text() != SYSTEM_PROMPT + '\n' or
+            config['prompt_sha256'] != digest(source / 'prompt.txt') or
+            any(config['code_sha256'].get(name) != value for name, value in hashes.items()
+                if name != 'pose_llm.py')):
+        raise ValueError('Validation manifest, prompt, or feature/evaluation settings differ.')
+    return {
+        'report_sha256': digest(source / 'comparison.json'),
+        'inference': {key: inference[key] for key in MATCHED_INFERENCE_KEYS},
+        'extraction': [config['recordings'][0]['metadata'][key] for key in EXTRACTION_KEYS],
+    }
+
+
+MATCHED_INFERENCE_KEYS = ('model_files', 'dtype', 'versions', 'scoring',
+                          'max_input_tokens', 'threshold', 'calibrated_probability')
+EXTRACTION_KEYS = ('sample_fps', 'model_sha256', 'confidence_threshold', 'mediapipe_version')
+
+
+def prepare(settings, run_dir, split='val', validation_run=None):
     config = json.loads(Path(settings).read_text())
     if config.get('experiment') != 'stgcn_expanded':
-        raise ValueError('Configure stgcn_expanded first; this baseline uses P34/P61 validation.')
+        raise ValueError('Configure stgcn_expanded first.')
     rows = manifest(config['manifest'])
-    selected = [r for r in rows if r['split'] == 'val']
-    if {r['id'] for r in selected} != {'P34', 'P61'} or len(selected) != 2:
-        raise ValueError('Expected exactly P34/P61 validation. Test participants are not permitted.')
+    manifest_hash = digest(config['manifest'])
+    hashes = code_hashes()
+    expected = {'val': {'P34', 'P61'}, 'test': {'P8', 'P39', 'P71'}}[split]
+    selected = [row for row in rows if row['split'] == split]
+    if {row['id'] for row in selected} != expected:
+        raise ValueError(f'Expected exactly {"/".join(sorted(expected))} for {split}.')
+    if split == 'test' and not validation_run:
+        raise ValueError('Supply --validation-run with the completed P34/P61 run.')
+    if split == 'val' and validation_run:
+        raise ValueError('--validation-run applies only to --split test.')
+    matched = validation_protocol(validation_run, manifest_hash, hashes) if validation_run else None
     out = Path(run_dir).resolve()
     out.mkdir(parents=True, exist_ok=False)
     (out / 'references').mkdir()
@@ -49,11 +88,11 @@ def prepare(settings, run_dir):
             raise ValueError(f'Stale cache for {row["id"]}')
         if not np.isfinite(timestamps).all() or not math.isfinite(meta['sample_fps']) or meta['sample_fps'] <= 0:
             raise ValueError('Invalid cache sampling metadata')
-        extraction.add(tuple(meta[k] for k in ['sample_fps', 'model_sha256', 'confidence_threshold', 'mediapipe_version']))
+        extraction.add(tuple(meta[key] for key in EXTRACTION_KEYS))
         reference = out / 'references' / (row['id'] + '.eaf')
         shutil.copyfile(row['eaf'], reference)
         # References are frozen for later evaluation, never used by feature extraction/prompting.
-        provenance.append(dict(id=row['id'], participant=row['participant'], split='val',
+        provenance.append(dict(id=row['id'], participant=row['participant'], split=split,
                                video=row['video'], duration=meta['duration'],
                                eaf=str(reference), tier=row.get('tier', 'default'),
                                eaf_sha256=digest(reference), cache_sha256=digest(cache), metadata=meta))
@@ -62,17 +101,21 @@ def prepare(settings, run_dir):
             records.append(dict(id=f'{row["id"]}_{index:06d}', recording=row['id'], start=start, end=end,
                                 features=summarize(raw, meta['sample_fps'], end-start)))
     if len(extraction) != 1:
-        raise ValueError('Validation caches have different extraction settings')
+        raise ValueError('Selected caches have different extraction settings')
+    if matched and list(next(iter(extraction))) != matched['extraction']:
+        raise ValueError('Test cache extraction settings differ from validation')
     feature_path = out / 'features.jsonl'
     feature_path.write_text(''.join(json.dumps(r, allow_nan=False) + '\n' for r in records))
     (out / 'prompt.txt').write_text(SYSTEM_PROMPT + '\n')
     saved = dict(schema=SCHEMA, window_sec=10., stride_sec=5., threshold=.5,
                  prompt_sha256=digest(out / 'prompt.txt'), features_sha256=digest(feature_path),
-                 code_sha256=code_hashes(), recordings=provenance, windows=len(records),
-                 manifest_sha256=digest(config['manifest']), test_loaded=False,
-                 objective='Zero-shot validation baseline; no threshold tuning or few-shot examples')
+                 code_sha256=hashes, recordings=provenance, windows=len(records),
+                 manifest_sha256=manifest_hash, test_loaded=(split == 'test'),
+                 objective='Zero-shot inference with a fixed threshold and prompt')
+    if matched:
+        saved['matched_validation'] = matched
     save(out / 'prepared.json', saved)
-    print(f'Prepared {len(records)} windows from P34/P61 only in {out}')
+    print(f'Prepared {len(records)} windows from {"/".join(sorted(expected))} in {out}')
     print('No LLM inference or training has run.')
     return saved
 
@@ -113,6 +156,12 @@ def read_predictions(path, records, repair_tail=False):
     return predictions
 
 
+def check_matched_inference(prepared, inference):
+    matched = prepared.get('matched_validation')
+    if matched and any(inference.get(key) != value for key, value in matched['inference'].items()):
+        raise ValueError('Model files or inference settings differ from the completed validation run.')
+
+
 def score(run_dir, model_dir, limit=None):
     import torch
     from transformers import AutoTokenizer, AutoModelForCausalLM
@@ -133,6 +182,7 @@ def score(run_dir, model_dir, limit=None):
                       scoring='softmax of next-token logits A(off_task), B(on_task)',
                       max_input_tokens=4096, threshold=.5, calibrated_probability=False,
                       code_sha256=code_hashes())
+    check_matched_inference(prepared, provenance)
     metadata = out / 'inference.json'
     lock = open(out / '.inference.lock', 'a')
     import fcntl
@@ -217,17 +267,23 @@ def evaluate(run_dir):
     inference = json.loads((out / 'inference.json').read_text())
     if inference['prepared_sha256'] != digest(out / 'prepared.json'):
         raise ValueError('Inference provenance mismatch')
+    check_matched_inference(prepared, inference)
     predicted = read_predictions(out / 'predictions.jsonl', records)
     if len(predicted) != len(records):
         raise ValueError(f'Incomplete run ({len(predicted)}/{len(records)}); resume inference before evaluation.')
-    report = dict(threshold=.5, split='validation', test_loaded=False,
-                  note='Development validation, not an untouched test. Label scores are not calibrated probabilities.',
+    test = prepared['test_loaded']
+    context = ('Previously inspected participants for matched comparison.' if test
+               else 'Development validation on P34/P61.')
+    report = dict(threshold=.5, split='test' if test else 'validation', test_loaded=test,
+                  note=context + ' Label scores are not calibrated probabilities.',
                   prepared_sha256=digest(out / 'prepared.json'), inference_sha256=digest(out / 'inference.json'),
                   predictions_sha256=digest(out / 'predictions.jsonl'), recordings=[])
+    if test:
+        report['matched_validation_report_sha256'] = prepared['matched_validation']['report_sha256']
     cm = np.zeros((2, 2))
     for row in prepared['recordings']:
         if digest(row['eaf']) != row['eaf_sha256']:
-            raise ValueError('Frozen validation annotations changed')
+            raise ValueError('Frozen validation annotations changed' if not test else 'Frozen test annotations changed')
         selected = [p for p in predicted if p['recording'] == row['id']]
         segments = timeline(selected, row['duration'])
         events = annotations(row['eaf'], row['duration'], row['tier'], row['video'])
@@ -257,6 +313,8 @@ def main():
     prep = sub.add_parser('prepare')
     prep.add_argument('--settings', default='scholar_paths.json')
     prep.add_argument('--run-dir', required=True)
+    prep.add_argument('--split', choices=['val', 'test'], default='val')
+    prep.add_argument('--validation-run', help='Completed P34/P61 run required for test preparation')
     infer = sub.add_parser('infer')
     infer.add_argument('--run-dir', required=True)
     infer.add_argument('--model-dir', required=True)
@@ -265,7 +323,7 @@ def main():
     score_parser.add_argument('--run-dir', required=True)
     args = parser.parse_args()
     if args.command == 'prepare':
-        prepare(args.settings, args.run_dir)
+        prepare(args.settings, args.run_dir, args.split, args.validation_run)
     elif args.command == 'infer':
         score(args.run_dir, args.model_dir, args.max_new_windows)
     else:

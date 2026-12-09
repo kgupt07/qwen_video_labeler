@@ -8,8 +8,8 @@ For the new pose + ST-GCN pipeline, start with [MEDIAPIPE.md](MEDIAPIPE.md). Qwe
 
 # qwen_video_labeler
 
-For the validation-only **MediaPipe features -> text LLM** experiment on Scholar,
-see [POSE_LLM.md](POSE_LLM.md). Branch: `medipPipeLLM`; results pending.
+For the **MediaPipe features -> text LLM** experiment on Scholar,
+see [POSE_LLM.md](POSE_LLM.md). Branch: `medipPipeLLM`; matched P8/P39/P71 evaluation pending.
  
 Label long videos (~2 hr) with Qwen2.5-VL-7B-Instruct by sliding a fixed-length window over the video and scoring each clip against a small label set. Output is a list of `(start, end, label)` segments in full-video time.
  

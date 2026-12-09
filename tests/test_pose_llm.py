@@ -6,7 +6,8 @@ from unittest.mock import patch
 import numpy as np
 from mp_pipeline.data import digest
 from mp_pipeline.pose_llm_features import summarize, messages
-from mp_pipeline.pose_llm import prepare, inputs, read_predictions, evaluate, timeline, save
+from mp_pipeline.pose_llm import (prepare, inputs, read_predictions, evaluate, timeline, save,
+                                  MATCHED_INFERENCE_KEYS, code_hashes)
 
 
 def pose_frames(count):
@@ -58,16 +59,18 @@ class FeaturesTests(unittest.TestCase):
 
 
 class PipelineTests(unittest.TestCase):
-    def fixture(self, base):
+    def fixture(self, base, include_test=False):
         cache = base / 'cache'; cache.mkdir()
         rows = []
-        for identifier, split in [('P34', 'val'), ('P61', 'val'), ('TRAIN_SECRET', 'train'), ('TEST_SECRET', 'test')]:
+        test_ids = ['P8', 'P39', 'P71'] if include_test else ['TEST_SECRET']
+        split_rows = [('P34', 'val'), ('P61', 'val'), ('TRAIN_SECRET', 'train')]
+        for identifier, split in split_rows + [(name, 'test') for name in test_ids]:
             video = base / (identifier + '.mp4'); video.touch()
             eaf = base / (identifier + '.eaf')
             rows.append(dict(id=identifier, participant=identifier, video=str(video),
                              eaf=str(eaf), split=split, annotations_complete=True))
-            if split != 'val':
-                continue  # Train/test caches and annotations deliberately do not exist.
+            if split != 'val' and not (include_test and split == 'test'):
+                continue  # Unselected fixtures can omit caches and annotations.
             eaf.write_text('<ANNOTATION_DOCUMENT><TIME_ORDER>'
                 '<TIME_SLOT TIME_SLOT_ID="s" TIME_VALUE="0"/>'
                 '<TIME_SLOT TIME_SLOT_ID="e" TIME_VALUE="1000"/>'
@@ -136,6 +139,40 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(report['pooled']['duration'], 5)
             (out / 'references/P34.eaf').write_text('changed')
             with self.assertRaisesRegex(ValueError, 'annotations changed'): evaluate(out)
+
+    def test_matched_test_uses_completed_legacy_validation_protocol(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            settings, validation = self.fixture(base, include_test=True)
+            legacy_hashes = {**code_hashes(), 'pose_llm.py': 'legacy-runner'}
+            protocol = {key: 'frozen' for key in MATCHED_INFERENCE_KEYS}
+
+            def predictions_for(out, protocol):
+                _, _, rows = inputs(out)
+                save(out / 'inference.json',
+                     dict(prepared_sha256=digest(out / 'prepared.json'), **protocol))
+                (out / 'predictions.jsonl').write_text(''.join(json.dumps({
+                    **{key: row[key] for key in ('id', 'recording', 'start', 'end')},
+                    'probs': {'off_task': .9, 'on_task': .1},
+                }) + '\n' for row in rows))
+
+            with patch('mp_pipeline.pose_llm.code_hashes', return_value=legacy_hashes):
+                prepare(settings, validation)
+                predictions_for(validation, protocol)
+                evaluate(validation)
+            out = base / 'test-run'
+            prepared = prepare(settings, out, 'test', validation)
+            self.assertEqual({r['id'] for r in prepared['recordings']}, {'P8', 'P39', 'P71'})
+            predictions_for(out, {**protocol, 'model_files': 'changed'})
+            with self.assertRaisesRegex(ValueError, 'differ from the completed validation'):
+                evaluate(out)
+            predictions_for(out, protocol)
+            result = evaluate(out)
+            self.assertTrue(result['test_loaded'])
+            self.assertEqual(result['split'], 'test')
+            self.assertEqual(result['pooled']['confusion'], [[3., 0.], [4.5, 0.]])
+            self.assertEqual(result['matched_validation_report_sha256'],
+                             digest(validation / 'comparison.json'))
 
     def test_resume_rejects_wrong_order_or_nan(self):
         with tempfile.TemporaryDirectory() as tmp:
