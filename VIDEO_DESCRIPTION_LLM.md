@@ -62,3 +62,46 @@ print(snapshot_download("Qwen/Qwen2.5-VL-7B-Instruct",
 PY
 )
 ```
+
+## Matched comparison on P8, P39, and P71
+
+Use the same video-model snapshot and video Python executable as for P34/P61.
+Keep the existing text environment and snapshot. The description jobs use the
+same pinned generator, clip length and sampling rate. The final 0.04 seconds of
+P8 are included to match the previous full-recording evaluations.
+
+```bash
+cd ~/qwen_video_labeler
+git pull --ff-only origin videoDescriptionLLM
+source .venv-pose-llm/bin/activate
+SCRATCH_PROJECT=$(python -c 'import json; print(json.load(open("scholar_paths.json"))["scratch"])')
+VAL_TEXT_RUN="$SCRATCH_PROJECT/runs/video_description_llm_v1"
+TEST_DESC_DIR="$SCRATCH_PROJECT/outputs_mp/video_description_llm_v1_test"
+TEST_TEXT_RUN="$SCRATCH_PROJECT/runs/video_description_llm_v1_test"
+TEXT_MODEL=$(python -c 'import json; print(json.load(open("pose_llm_model.json"))["path"])')
+PEER_REPO="$(cd ../qwen_description_source && pwd)"
+VLM_PYTHON=${VLM_PYTHON:-"$PWD/.venv-video-qwen/bin/python"}
+
+# If VLM_MODEL was lost after reconnecting, recover the cached snapshot from the
+# original download. If you used a custom snapshot, set its original path instead.
+if [[ -z ${VLM_MODEL:-} ]]; then
+  VLM_MODEL=$(python -c 'import sys; from huggingface_hub import snapshot_download; print(snapshot_download("Qwen/Qwen2.5-VL-7B-Instruct", cache_dir=sys.argv[1], local_files_only=True))' "$SCRATCH_PROJECT/hf_cache")
+fi
+
+for recording in P8 P39 P71; do
+  sbatch run_video_descriptions.sbatch "$PEER_REPO" "$VLM_PYTHON" "$VLM_MODEL" "$TEST_DESC_DIR" "$recording"
+done
+```
+
+After all three description jobs complete, prepare the 1,240 clips and submit the
+classifier. Preparation checks the saved validation protocol and the classifier
+checks the text model files and inference settings against that run.
+
+```bash
+python -m mp_pipeline.pose_llm prepare-descriptions --split test \
+  --validation-run "$VAL_TEXT_RUN" --description-dir "$TEST_DESC_DIR" --run-dir "$TEST_TEXT_RUN" &&
+sbatch run_pose_llm.sbatch "$TEST_TEXT_RUN" "$TEXT_MODEL" full
+```
+
+Open `"$TEST_TEXT_RUN/comparison.json"` after the classifier completes. These
+recordings support a matched comparison with the prior models.

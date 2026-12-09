@@ -28,7 +28,7 @@ def code_hashes():
             ['pose_llm.py', 'pose_llm_features.py', 'description_llm.py', 'data.py', 'evaluate.py', 'event_timing.py']}
 
 
-def validation_protocol(run_dir, manifest_hash, hashes):
+def validation_protocol(run_dir, manifest_hash, hashes, schema=SCHEMA):
     source = Path(run_dir)
     config = json.loads((source / 'prepared.json').read_text())
     inference = json.loads((source / 'inference.json').read_text())
@@ -40,18 +40,21 @@ def validation_protocol(run_dir, manifest_hash, hashes):
             report['inference_sha256'] != digest(source / 'inference.json') or
             inference['prepared_sha256'] != report['prepared_sha256']):
         raise ValueError('Use the completed P34/P61 validation run.')
-    if (config['manifest_sha256'] != manifest_hash or config['schema'] != SCHEMA or
-            (config['window_sec'], config['stride_sec'], config['threshold']) != (10., 5., .5) or
-            (source / 'prompt.txt').read_text() != SYSTEM_PROMPT + '\n' or
+    prompt, window, stride = (DESCRIPTION_PROMPT, 20., 20.) if schema == DESCRIPTION_SCHEMA else (SYSTEM_PROMPT, 10., 5.)
+    if (config['manifest_sha256'] != manifest_hash or config['schema'] != schema or
+            (config['window_sec'], config['stride_sec'], config['threshold']) != (window, stride, .5) or
+            (source / 'prompt.txt').read_text() != prompt + '\n' or
             config['prompt_sha256'] != digest(source / 'prompt.txt') or
             any(config['code_sha256'].get(name) != value for name, value in hashes.items()
                 if name not in {'pose_llm.py', 'description_llm.py'})):
         raise ValueError('Validation manifest, prompt, or feature/evaluation settings differ.')
-    return {
+    protocol = {
         'report_sha256': digest(source / 'comparison.json'),
         'inference': {key: inference[key] for key in MATCHED_INFERENCE_KEYS},
-        'extraction': [config['recordings'][0]['metadata'][key] for key in EXTRACTION_KEYS],
     }
+    if schema == SCHEMA:
+        protocol['extraction'] = [config['recordings'][0]['metadata'][key] for key in EXTRACTION_KEYS]
+    return protocol
 
 
 MATCHED_INFERENCE_KEYS = ('model_files', 'dtype', 'versions', 'scoring',
@@ -323,6 +326,8 @@ def main():
     desc.add_argument('--settings', default='scholar_paths.json')
     desc.add_argument('--run-dir', required=True)
     desc.add_argument('--description-dir', required=True)
+    desc.add_argument('--split', choices=['val', 'test'], default='val')
+    desc.add_argument('--validation-run', help='Completed description-based validation run for test preparation')
     infer = sub.add_parser('infer')
     infer.add_argument('--run-dir', required=True)
     infer.add_argument('--model-dir', required=True)
@@ -333,7 +338,7 @@ def main():
     if args.command == 'prepare':
         prepare(args.settings, args.run_dir, args.split, args.validation_run)
     elif args.command == 'prepare-descriptions':
-        prepare_descriptions(args.settings, args.run_dir, args.description_dir)
+        prepare_descriptions(args.settings, args.run_dir, args.description_dir, args.split, args.validation_run)
     elif args.command == 'infer':
         score(args.run_dir, args.model_dir, args.max_new_windows)
     else:

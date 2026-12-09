@@ -192,6 +192,40 @@ class PipelineTests(unittest.TestCase):
                              {'clip_observations': 'Hands: typing'})
             self.assertNotIn('label', records[0])
 
+    def test_matched_video_description_split_keeps_subsecond_tail(self):
+        from mp_pipeline.description_llm import prepare as prepare_text
+        from mp_pipeline.pose_llm import check_matched_inference
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            settings, validation = self.fixture(base, include_test=True)
+            for identifier in ('P34', 'P61', 'P8', 'P39', 'P71'):
+                rows = [dict(start=0, end=2.5, desc='Hands: typing')]
+                if identifier == 'P8':
+                    rows = [dict(start=0, end=20, desc='Hands: typing'),
+                            dict(start=20, end=20.04, desc='Hands: still')]
+                (base / f'{identifier}_w20_s20_desconly.windows.jsonl').write_text(
+                    ''.join(json.dumps(row) + '\n' for row in rows))
+            with patch('mp_pipeline.description_llm.DURATIONS', {'P34': 2.5, 'P61': 2.5}):
+                prepare_text(settings, validation, base)
+            protocol = {key: 'frozen' for key in MATCHED_INFERENCE_KEYS}
+            _, _, rows = inputs(validation)
+            save(validation / 'inference.json',
+                 dict(prepared_sha256=digest(validation / 'prepared.json'), **protocol))
+            (validation / 'predictions.jsonl').write_text(''.join(json.dumps({
+                **{key: row[key] for key in ('id', 'recording', 'start', 'end')},
+                'probs': {'off_task': .9, 'on_task': .1},
+            }) + '\n' for row in rows))
+            evaluate(validation)
+            test = base / 'test-run'
+            with patch('mp_pipeline.description_llm.TEST_DURATIONS', {'P8': 20.04, 'P39': 2.5, 'P71': 2.5}):
+                prepare_text(settings, test, base, 'test', validation)
+            _, prepared, rows = inputs(test)
+            self.assertEqual({row['recording'] for row in rows}, {'P8', 'P39', 'P71'})
+            self.assertEqual(rows[1]['end'], 20.04)
+            check_matched_inference(prepared, protocol)
+            with self.assertRaisesRegex(ValueError, 'differ from the completed validation'):
+                check_matched_inference(prepared, {**protocol, 'model_files': 'changed'})
+
     def test_resume_rejects_wrong_order_or_nan(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'p.jsonl'
