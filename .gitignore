@@ -28,6 +28,7 @@ videos/
 
 # MediaPipe model assets, local data manifests, and experiments
 .venv-mediapipe/
+.venv-pose-llm/
 models/
 landmarks/
 runs/
@@ -38,6 +39,7 @@ dataset.json
 
 # Generated Scholar-specific paths
 scholar_paths.json
+pose_llm_model.json
 dataset.scholar.json
 
 # Human annotations remain local

@@ -1,0 +1,3 @@
+# Separate .venv-pose-llm environment; install Scholar-compatible torch first.
+numpy==2.2.4
+transformers==4.57.1
