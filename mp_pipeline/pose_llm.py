@@ -12,6 +12,7 @@ from .data import manifest, load_cache, windows, digest, annotations, LABELS
 from .evaluate import evaluate_segments, metrics
 from .event_timing import event_timing
 from .pose_llm_features import SCHEMA, SYSTEM_PROMPT, summarize, messages
+from .description_llm import DESCRIPTION_SCHEMA, DESCRIPTION_PROMPT, description_messages, prepare as prepare_descriptions
 
 
 def save(path, value):
@@ -24,7 +25,7 @@ def save(path, value):
 def code_hashes():
     base = Path(__file__).parent
     return {name: digest(base / name) for name in
-            ['pose_llm.py', 'pose_llm_features.py', 'data.py', 'evaluate.py', 'event_timing.py']}
+            ['pose_llm.py', 'pose_llm_features.py', 'description_llm.py', 'data.py', 'evaluate.py', 'event_timing.py']}
 
 
 def validation_protocol(run_dir, manifest_hash, hashes):
@@ -44,7 +45,7 @@ def validation_protocol(run_dir, manifest_hash, hashes):
             (source / 'prompt.txt').read_text() != SYSTEM_PROMPT + '\n' or
             config['prompt_sha256'] != digest(source / 'prompt.txt') or
             any(config['code_sha256'].get(name) != value for name, value in hashes.items()
-                if name != 'pose_llm.py')):
+                if name not in {'pose_llm.py', 'description_llm.py'})):
         raise ValueError('Validation manifest, prompt, or feature/evaluation settings differ.')
     return {
         'report_sha256': digest(source / 'comparison.json'),
@@ -123,9 +124,10 @@ def prepare(settings, run_dir, split='val', validation_run=None):
 def inputs(run_dir):
     out = Path(run_dir).resolve()
     config = json.loads((out / 'prepared.json').read_text())
+    prompt = DESCRIPTION_PROMPT if config['schema'] == DESCRIPTION_SCHEMA else SYSTEM_PROMPT
     if (digest(out / 'features.jsonl') != config['features_sha256'] or
             digest(out / 'prompt.txt') != config['prompt_sha256'] or
-            (out / 'prompt.txt').read_text().rstrip() != SYSTEM_PROMPT.rstrip() or
+            (out / 'prompt.txt').read_text().rstrip() != prompt.rstrip() or
             config['code_sha256'] != code_hashes()):
         raise ValueError('Prepared inputs/prompt/code changed; prepare a new run.')
     records = [json.loads(line) for line in (out / 'features.jsonl').read_text().splitlines()]
@@ -218,7 +220,9 @@ def score(run_dir, model_dir, limit=None):
         with path.open('a') as stream, torch.inference_mode():
             for n, row in enumerate(pending, len(done) + 1):
                 started = time.monotonic()
-                encoded = tokenizer.apply_chat_template(messages(row['features']), tokenize=True,
+                prompt_messages = (description_messages(row['description'])
+                                   if prepared['schema'] == DESCRIPTION_SCHEMA else messages(row['features']))
+                encoded = tokenizer.apply_chat_template(prompt_messages, tokenize=True,
                     add_generation_prompt=True, return_tensors='pt').to('cuda')
                 if encoded.shape[-1] > 4096:
                     raise ValueError('Prompt exceeds 4096 tokens; no silent truncation. Prepare a shorter feature schema.')
@@ -315,6 +319,10 @@ def main():
     prep.add_argument('--run-dir', required=True)
     prep.add_argument('--split', choices=['val', 'test'], default='val')
     prep.add_argument('--validation-run', help='Completed P34/P61 run required for test preparation')
+    desc = sub.add_parser('prepare-descriptions')
+    desc.add_argument('--settings', default='scholar_paths.json')
+    desc.add_argument('--run-dir', required=True)
+    desc.add_argument('--description-dir', required=True)
     infer = sub.add_parser('infer')
     infer.add_argument('--run-dir', required=True)
     infer.add_argument('--model-dir', required=True)
@@ -324,6 +332,8 @@ def main():
     args = parser.parse_args()
     if args.command == 'prepare':
         prepare(args.settings, args.run_dir, args.split, args.validation_run)
+    elif args.command == 'prepare-descriptions':
+        prepare_descriptions(args.settings, args.run_dir, args.description_dir)
     elif args.command == 'infer':
         score(args.run_dir, args.model_dir, args.max_new_windows)
     else:

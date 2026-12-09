@@ -174,6 +174,24 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(result['matched_validation_report_sha256'],
                              digest(validation / 'comparison.json'))
 
+    def test_video_descriptions_prepare_without_pose_caches(self):
+        from mp_pipeline.description_llm import prepare as prepare_text, description_messages
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            settings, out = self.fixture(base)
+            for cache in (base / 'cache').glob('*.npz'):
+                cache.unlink()
+            for identifier in ('P34', 'P61'):
+                (base / f'{identifier}_w20_s20_desconly.windows.jsonl').write_text(
+                    json.dumps(dict(start=0, end=2.5, desc='Hands: typing', label='off_task')) + '\n')
+            with patch('mp_pipeline.description_llm.DURATIONS', {'P34': 2.5, 'P61': 2.5}):
+                prepare_text(settings, out, base)
+            _, _, records = inputs(out)
+            self.assertEqual(len(records), 2)
+            self.assertEqual(json.loads(description_messages(records[0]['description'])[1]['content']),
+                             {'clip_observations': 'Hands: typing'})
+            self.assertNotIn('label', records[0])
+
     def test_resume_rejects_wrong_order_or_nan(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'p.jsonl'

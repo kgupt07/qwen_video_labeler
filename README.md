@@ -1,3 +1,5 @@
+[Video descriptions to text LLM on Scholar](VIDEO_DESCRIPTION_LLM.md) is the video-only follow-up experiment.
+
 > **Binary branch:** Follow [BINARY.md](BINARY.md) for the active two-label pipeline and Scholar commands. The instructions below document the earlier four-class experiments.
 
 # MediaPipe branch
